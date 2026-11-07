@@ -1,0 +1,34 @@
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Local SQLite data and journals
+data/*.sqlite
+data/*.sqlite-*
+data/*.db
+data/*.db-*
+
+# Logs and OS/editor files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Customer handoff archive
+client-delivery/
+
+# Backups and Netlify
+atiers-backup.sqlite
+.netlify/
