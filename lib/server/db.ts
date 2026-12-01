@@ -1,15 +1,33 @@
-import Database from 'better-sqlite3';
+import { createClient, type Client, type InValue, type Transaction } from '@libsql/client/web';
 import bcrypt from 'bcryptjs';
-import path from 'node:path';
-import fs from 'node:fs';
 import { modes as siteModes } from '@/lib/data';
 
-const dataDir = path.join(process.cwd(), 'data');
-fs.mkdirSync(dataDir, { recursive: true });
-const db = new Database(path.join(dataDir, 'atiers.sqlite'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-db.exec(`
+let client: Client | null = null;
+let initPromise: Promise<void> | null = null;
+
+function getClient(): Client {
+  if (!client) {
+    const url = process.env.TURSO_DATABASE_URL;
+    if (!url) throw new Error('TURSO_DATABASE_URL is not set. Add it to .env.local or your hosting environment.');
+    client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+  }
+  return client;
+}
+
+export function ensureDb(): Promise<void> {
+  if (!initPromise) {
+    initPromise = initDb().catch((error) => {
+      initPromise = null;
+      throw error;
+    });
+  }
+  return initPromise;
+}
+
+async function initDb() {
+  const db = getClient();
+
+  await db.executeMultiple(`
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
  email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
@@ -51,83 +69,143 @@ CREATE TABLE IF NOT EXISTS user_profile_backgrounds (
 );
 `);
 
-// Add the profile background column to databases created by older versions.
-const userColumns = db.pragma('table_info(users)') as { name: string }[];
-if (!userColumns.some((column) => column.name === 'profile_background_url')) {
-  db.exec('ALTER TABLE users ADD COLUMN profile_background_url TEXT');
-}
-
-// Keep one tier row per label. Older local databases may have accumulated
-// duplicates because SQLite's INSERT OR IGNORE needs a matching unique index.
-const normalizeTiers = db.transaction(() => {
-  db.prepare(`UPDATE players_in_tiers
-    SET tier_id=(
-      SELECT MIN(canonical.id)
-      FROM tiers duplicate
-      JOIN tiers canonical
-        ON canonical.tier_list_id=duplicate.tier_list_id
-       AND canonical.name=duplicate.name
-      WHERE duplicate.id=players_in_tiers.tier_id
-    )`).run();
-  db.prepare(`DELETE FROM tiers
-    WHERE id NOT IN (
-      SELECT MIN(id) FROM tiers GROUP BY tier_list_id,name
-    )`).run();
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS tiers_list_name_unique ON tiers(tier_list_id,name)');
-});
-normalizeTiers();
-
-// Local demo credentials are intentionally unavailable in production.
-if (process.env.NODE_ENV !== 'production') {
-  const demo = db.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').get('demo') as { id: number } | undefined;
-  const passwordHash = bcrypt.hashSync('demo', 10);
-  if (demo) {
-    db.prepare("UPDATE users SET role='Owner',password_hash=? WHERE id=?").run(passwordHash, demo.id);
-  } else {
-    db.prepare("INSERT INTO users(username,email,password_hash,role) VALUES(?,?,?,'Owner')").run('demo', 'demo@local.test', passwordHash);
+  // Add the profile background column to databases created by older versions.
+  const userColumns = await db.execute('PRAGMA table_info(users)');
+  if (!userColumns.rows.some((column) => String(column.name) === 'profile_background_url')) {
+    await db.execute('ALTER TABLE users ADD COLUMN profile_background_url TEXT');
   }
-}
 
-const count = db.prepare('SELECT COUNT(*) n FROM modes').get() as { n: number };
-if (!count.n) {
-  const addMode = db.prepare('INSERT OR IGNORE INTO modes(name,slug,image_url,description) VALUES(?,?,?,?)');
-  const addList = db.prepare('INSERT OR IGNORE INTO tier_lists(mode_id) VALUES(?)');
-  const addTier = db.prepare('INSERT OR IGNORE INTO tiers(tier_list_id,name,order_index) VALUES(?,?,?)');
-  const seed = db.transaction(() => {
-    for (const [name, slug, image, desc] of [
-      ['Sword UHC', 'suhc', 'https://images.unsplash.com/photo-1607513746994-51f730a44832?w=900&q=80', 'Classic sword combat with UHC mechanics.'],
-      ['Crystal PvP', 'crystal', 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=900&q=80', 'High speed crystal PvP.'],
-      ['UHC', 'uhc', 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=900&q=80', 'Survival combat with limited resources.'],
-      ['Netherite Pot', 'nethpot', 'https://images.unsplash.com/photo-1511497584788-876760111969?w=900&q=80', 'Fast paced netherite potion combat.'],
-    ]) {
-      addMode.run(name, slug, image, desc);
-      const modeId = (db.prepare('SELECT id FROM modes WHERE slug=?').get(slug) as {id:number}).id;
-      addList.run(modeId);
-      const listId = (db.prepare('SELECT id FROM tier_lists WHERE mode_id=?').get(modeId) as {id:number}).id;
-      const tiers = ['HT1', 'LT1', 'HT2', 'LT2', 'HT3', 'LT3'];
-      tiers.forEach((tier, i) => {
-        addTier.run(listId, tier, i);
-      });
+  // Keep one tier row per label. Older databases may have accumulated duplicates
+  // because SQLite's INSERT OR IGNORE needs a matching unique index.
+  await db.batch(
+    [
+      {
+        sql: `UPDATE players_in_tiers
+          SET tier_id=(
+            SELECT MIN(canonical.id)
+            FROM tiers duplicate
+            JOIN tiers canonical
+              ON canonical.tier_list_id=duplicate.tier_list_id
+             AND canonical.name=duplicate.name
+            WHERE duplicate.id=players_in_tiers.tier_id
+          )`,
+        args: [],
+      },
+      {
+        sql: `DELETE FROM tiers
+          WHERE id NOT IN (
+            SELECT MIN(id) FROM tiers GROUP BY tier_list_id,name
+          )`,
+        args: [],
+      },
+      { sql: 'CREATE UNIQUE INDEX IF NOT EXISTS tiers_list_name_unique ON tiers(tier_list_id,name)', args: [] },
+    ],
+    'write',
+  );
+
+  // Local demo credentials are opt-in so they can never leak into production.
+  if (process.env.SEED_DEMO_USER === 'true') {
+    const passwordHash = bcrypt.hashSync('demo', 10);
+    const demo = await db.execute({ sql: 'SELECT id FROM users WHERE username=? COLLATE NOCASE', args: ['demo'] });
+    if (demo.rows[0]) {
+      await db.execute({ sql: "UPDATE users SET role='Owner',password_hash=? WHERE id=?", args: [passwordHash, Number(demo.rows[0].id)] });
+    } else {
+      await db.execute({ sql: "INSERT INTO users(username,email,password_hash,role) VALUES(?,?,?,'Owner')", args: ['demo', 'demo@local.test', passwordHash] });
     }
-  });
-  seed();
+  }
+
+  await ensurePublicModes(db);
 }
 
-// Keep newly added public modes available to the API on existing local databases.
-const ensureMode = db.prepare('INSERT OR IGNORE INTO modes(name,slug,image_url,description) VALUES(?,?,?,?)');
-const ensureList = db.prepare('INSERT OR IGNORE INTO tier_lists(mode_id) VALUES(?)');
-const findMode = db.prepare('SELECT id FROM modes WHERE slug=?') as Database.Statement;
-const findList = db.prepare('SELECT id FROM tier_lists WHERE mode_id=?') as Database.Statement;
-const addDefaultTier = db.prepare('INSERT OR IGNORE INTO tiers(tier_list_id,name,order_index) VALUES(?,?,?)');
-const ensurePublicModes = db.transaction(() => {
+async function ensurePublicModes(db: Client) {
+  const defaultTiers = ['LT5', 'HT5', 'LT4', 'HT4', 'LT3', 'HT3', 'LT2', 'HT2', 'LT1', 'HT1'];
+  const statements: { sql: string; args: InValue[] }[] = [];
+
   for (const mode of siteModes) {
-    ensureMode.run(mode.name, mode.slug, mode.image, mode.desc);
-    const row = findMode.get(mode.slug) as { id: number };
-    ensureList.run(row.id);
-    const list = findList.get(row.id) as { id: number };
-    ['LT5','HT5','LT4','HT4','LT3','HT3','LT2','HT2','LT1','HT1'].forEach((name, order) => addDefaultTier.run(list.id, name, order));
+    statements.push({
+      sql: 'INSERT OR IGNORE INTO modes(name,slug,image_url,description) VALUES(?,?,?,?)',
+      args: [mode.name, mode.slug, mode.image, mode.desc],
+    });
+    statements.push({
+      sql: 'INSERT OR IGNORE INTO tier_lists(mode_id) SELECT id FROM modes WHERE slug=?',
+      args: [mode.slug],
+    });
+    defaultTiers.forEach((tier, order) => {
+      statements.push({
+        sql: `INSERT OR IGNORE INTO tiers(tier_list_id,name,order_index)
+          SELECT l.id,?,? FROM tier_lists l JOIN modes m ON m.id=l.mode_id WHERE m.slug=?`,
+        args: [tier, order, mode.slug],
+      });
+    });
   }
-});
-ensurePublicModes();
+
+  await db.batch(statements, 'write');
+}
+
+export async function dbGet<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined> {
+  await ensureDb();
+  const result = await getClient().execute({ sql, args });
+  return result.rows[0] as T | undefined;
+}
+
+export async function dbAll<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T[]> {
+  await ensureDb();
+  const result = await getClient().execute({ sql, args });
+  return result.rows as unknown as T[];
+}
+
+export async function dbRun(sql: string, ...args: InValue[]): Promise<{ changes: number; lastInsertRowid: number }> {
+  await ensureDb();
+  const result = await getClient().execute({ sql, args });
+  return { changes: result.rowsAffected, lastInsertRowid: Number(result.lastInsertRowid ?? 0) };
+}
+
+export async function dbBatch(statements: { sql: string; args?: InValue[] }[]): Promise<void> {
+  await ensureDb();
+  await getClient().batch(statements.map((statement) => ({ sql: statement.sql, args: statement.args ?? [] })), 'write');
+}
+
+export async function withTransaction<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
+  await ensureDb();
+  const tx = await getClient().transaction('write');
+  try {
+    const result = await fn(tx);
+    await tx.commit();
+    return result;
+  } catch (error) {
+    try {
+      await tx.rollback();
+    } catch {}
+    throw error;
+  } finally {
+    tx.close();
+  }
+}
+
+export async function txGet<T = Record<string, unknown>>(tx: Transaction, sql: string, ...args: InValue[]): Promise<T | undefined> {
+  const result = await tx.execute({ sql, args });
+  return result.rows[0] as T | undefined;
+}
+
+export async function txAll<T = Record<string, unknown>>(tx: Transaction, sql: string, ...args: InValue[]): Promise<T[]> {
+  const result = await tx.execute({ sql, args });
+  return result.rows as unknown as T[];
+}
+
+export async function txRun(tx: Transaction, sql: string, ...args: InValue[]): Promise<{ changes: number; lastInsertRowid: number }> {
+  const result = await tx.execute({ sql, args });
+  return { changes: result.rowsAffected, lastInsertRowid: Number(result.lastInsertRowid ?? 0) };
+}
+
+// Compatibility wrapper so route code reads naturally with `await`.
+export const db = {
+  prepare(sql: string) {
+    return {
+      get: <T = Record<string, unknown>>(...args: InValue[]) => dbGet<T>(sql, ...args),
+      all: <T = Record<string, unknown>>(...args: InValue[]) => dbAll<T>(sql, ...args),
+      run: (...args: InValue[]) => dbRun(sql, ...args),
+    };
+  },
+};
 
 export default db;

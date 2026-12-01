@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const login = String(body.login ?? body.email ?? body.username ?? '').trim();
     const password = String(body.password ?? '');
-    const user = db.prepare('SELECT id,username,email,password_hash,role,avatar_url,banned FROM users WHERE username=? COLLATE NOCASE OR email=? COLLATE NOCASE').get(login, login) as any;
+    const user = await db.prepare('SELECT id,username,email,password_hash,role,avatar_url,banned FROM users WHERE username=? COLLATE NOCASE OR email=? COLLATE NOCASE').get(login, login) as any;
     if (!user || user.banned || !(await bcrypt.compare(password, user.password_hash))) return jsonError('Неверный никнейм/email или пароль.', 401);
     const safe = { id: user.id, username: user.username, email: user.email, role: user.role, avatar_url: user.avatar_url };
     const response = NextResponse.json({ user: safe });

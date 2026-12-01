@@ -3,17 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/ensure-sqlite-native.cjs",
     "dev": "next dev",
-    "prebuild": "node scripts/ensure-sqlite-native.cjs",
     "build": "next build",
-    "prestart": "node scripts/ensure-sqlite-native.cjs",
     "start": "next start",
     "lint": "next lint"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^13.0.3",
     "jose": "^5.9.6",
     "lucide-react": "^0.468.0",
     "next": "^16.4.5",
@@ -22,7 +23,6 @@
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.2",
     "@types/react": "^19.3.0",
     "autoprefixer": "^10.4.20",

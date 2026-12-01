@@ -16,6 +16,7 @@ data/*.sqlite
 data/*.sqlite-*
 data/*.db
 data/*.db-*
+data/*.sql
 
 # Logs and OS/editor files
 npm-debug.log*

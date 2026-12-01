@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/server/db';
+import db, { dbBatch } from '@/lib/server/db';
 import { jsonError, requireRole } from '@/lib/server/auth';
+import { storeImage } from '@/lib/server/storage';
 
 type Context = { params: { id: string } | Promise<{ id: string }> };
 const extensions: Record<string, string> = {
@@ -19,7 +17,7 @@ export async function POST(request: NextRequest, context: Context) {
   const { id } = await context.params;
   const userId = Number(id);
   if (!Number.isInteger(userId) || userId < 1) return jsonError('Invalid user.', 400);
-  const target = db.prepare('SELECT id FROM users WHERE id=?').get(userId);
+  const target = await db.prepare('SELECT id FROM users WHERE id=?').get(userId);
   if (!target) return jsonError('User not found.', 404);
 
   try {
@@ -30,13 +28,9 @@ export async function POST(request: NextRequest, context: Context) {
     if (!extension) return jsonError('Use JPG, PNG, or WebP.');
     if (!file.size || file.size > 8 * 1024 * 1024) return jsonError('Image must be 8 MB or smaller.');
 
-    const directory = path.join(process.cwd(), 'public', 'uploads', 'profile-backgrounds');
-    await fs.mkdir(directory, { recursive: true });
-    const filename = `${randomUUID()}${extension}`;
-    await fs.writeFile(path.join(directory, filename), Buffer.from(await file.arrayBuffer()), { flag: 'wx' });
-    const profile_background_url = `/uploads/profile-backgrounds/${filename}`;
-    const result = db.prepare('INSERT INTO user_profile_backgrounds(user_id,image_url) VALUES(?,?)').run(userId, profile_background_url);
-    return NextResponse.json({ background: { id: Number(result.lastInsertRowid), image_url: profile_background_url } });
+    const profile_background_url = await storeImage(file, 'profile-backgrounds', extension);
+    const result = await db.prepare('INSERT INTO user_profile_backgrounds(user_id,image_url) VALUES(?,?)').run(userId, profile_background_url);
+    return NextResponse.json({ background: { id: result.lastInsertRowid, image_url: profile_background_url } });
   } catch {
     return jsonError('Could not upload profile background.');
   }
@@ -49,11 +43,11 @@ export async function DELETE(request: NextRequest, context: Context) {
   const { id } = await context.params;
   const userId = Number(id);
   if (!Number.isInteger(userId) || userId < 1) return jsonError('Invalid user.', 400);
-  const target = db.prepare('SELECT id FROM users WHERE id=?').get(userId);
+  const target = await db.prepare('SELECT id FROM users WHERE id=?').get(userId);
   if (!target) return jsonError('User not found.', 404);
-  db.transaction(() => {
-    db.prepare('UPDATE users SET profile_background_url=NULL WHERE id=?').run(userId);
-    db.prepare('DELETE FROM user_profile_backgrounds WHERE user_id=?').run(userId);
-  })();
+  await dbBatch([
+    { sql: 'UPDATE users SET profile_background_url=NULL WHERE id=?', args: [userId] },
+    { sql: 'DELETE FROM user_profile_backgrounds WHERE user_id=?', args: [userId] },
+  ]);
   return NextResponse.json({ profile_background_url: null, backgrounds: [] });
 }

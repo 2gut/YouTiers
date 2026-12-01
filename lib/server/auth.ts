@@ -19,7 +19,7 @@ export async function getSession(request?: NextRequest): Promise<SessionUser | n
     const token = request?.cookies.get(COOKIE_NAME)?.value ?? (await cookies()).get(COOKIE_NAME)?.value;
     if (!token) return null;
     const { payload } = await jwtVerify(token, secret);
-    const user = db.prepare('SELECT id,username,email,role,avatar_url,banned FROM users WHERE id=?').get(Number(payload.sub)) as (SessionUser & { banned: number }) | undefined;
+    const user = await db.prepare('SELECT id,username,email,role,avatar_url,banned FROM users WHERE id=?').get(Number(payload.sub)) as (SessionUser & { banned: number }) | undefined;
     return user && !user.banned ? user : null;
   } catch { return null; }
 }
