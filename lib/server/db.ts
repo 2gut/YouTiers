@@ -67,6 +67,21 @@ CREATE TABLE IF NOT EXISTS user_profile_backgrounds (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(user_id, image_url)
 );
+CREATE TABLE IF NOT EXISTS tournaments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ name TEXT NOT NULL,
+ mode_id INTEGER REFERENCES modes(id) ON DELETE SET NULL,
+ format TEXT NOT NULL DEFAULT '',
+ description TEXT NOT NULL DEFAULT '',
+ prize TEXT NOT NULL DEFAULT '',
+ starts_at TEXT NOT NULL,
+ max_participants INTEGER,
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','registration','ongoing','finished','cancelled')),
+ created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS tournaments_status_date ON tournaments(status, starts_at);
 `);
 
   // Add the profile background column to databases created by older versions.

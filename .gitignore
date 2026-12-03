@@ -33,3 +33,5 @@ client-delivery/
 # Backups and Netlify
 atiers-backup.sqlite
 .netlify/
+.vercel
+.env*
