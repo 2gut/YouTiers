@@ -12,11 +12,12 @@ export async function POST(request: NextRequest) {
     const id = await withTransaction(async (tx) => {
       const result = await txRun(tx, "INSERT INTO tests(mode_id,player_name,tester_id,result_tier_id,notes) VALUES(?,?,?,?,'')", mode.id, player, auth.user!.id, tier?.id ?? null);
       if (tier) {
+        // A player can only be in one tier per mode. Re-testing moves them.
+        await txRun(tx, `DELETE FROM players_in_tiers WHERE player_name=? COLLATE NOCASE AND tier_id IN (
+          SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id=?)`, player, mode.id);
         const maxRow = await txGet<{ n: number }>(tx, 'SELECT COALESCE(MAX(position),-1)+1 n FROM players_in_tiers WHERE tier_id=?', tier.id);
         const max = maxRow?.n ?? 0;
-        const found = await txGet<{ id: number }>(tx, 'SELECT id FROM players_in_tiers WHERE tier_id=? AND player_name=? COLLATE NOCASE', tier.id, player);
-        if (found) await txRun(tx, 'UPDATE players_in_tiers SET position=? WHERE id=?', max, found.id);
-        else await txRun(tx, 'INSERT INTO players_in_tiers(tier_id,player_name,position) VALUES(?,?,?)', tier.id, player, max);
+        await txRun(tx, "INSERT INTO players_in_tiers(tier_id,player_name,position,status) VALUES(?,?,?,'active')", tier.id, player, max);
         await txRun(tx, 'UPDATE tier_lists SET updated_at=CURRENT_TIMESTAMP WHERE mode_id=?', mode.id);
       }
       return result.lastInsertRowid;
