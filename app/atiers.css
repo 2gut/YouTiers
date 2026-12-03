@@ -298,3 +298,7 @@ body{background:var(--site-ink)}
 .profile-background-option>span{display:grid;place-items:center;width:20px;height:20px;border:1px solid #ffffff35;border-radius:3px;background:#07090dcc;color:var(--site-accent,#d65360);font-size:13px;font-weight:800}
 .profile-background-option small{padding:3px 5px;border-radius:2px;background:#07090dcc;font-size:9px;font-weight:700}
 .profile-background-none{align-items:center;flex-direction:column;justify-content:center;background:linear-gradient(135deg,#171b22,#090b10)}
+.rank-status{margin-left:auto;padding:2px 5px;border:1px solid;border-radius:3px;font-size:7px;letter-spacing:.06em;line-height:1.2;white-space:nowrap}
+.rank-status-restricted{color:#ff9b9b;border-color:#ff9b9b55;background:#ff9b9b12}
+.rank-status-retired{color:#a6b0c0;border-color:#a6b0c055;background:#a6b0c012}
+.rank-columns-reference .rank-player strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS tiers (
 );
 CREATE TABLE IF NOT EXISTS players_in_tiers (
  id INTEGER PRIMARY KEY AUTOINCREMENT, tier_id INTEGER NOT NULL REFERENCES tiers(id) ON DELETE CASCADE,
- player_name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ player_name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','restricted','retired')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS tests (
  id INTEGER PRIMARY KEY AUTOINCREMENT, mode_id INTEGER NOT NULL REFERENCES modes(id) ON DELETE CASCADE,
@@ -88,6 +90,14 @@ CREATE INDEX IF NOT EXISTS tournaments_status_date ON tournaments(status, starts
   const userColumns = await db.execute('PRAGMA table_info(users)');
   if (!userColumns.rows.some((column) => String(column.name) === 'profile_background_url')) {
     await db.execute('ALTER TABLE users ADD COLUMN profile_background_url TEXT');
+  }
+
+  // Player statuses (Restricted / Retired) were added after the first release.
+  const playerColumns = await db.execute('PRAGMA table_info(players_in_tiers)');
+  if (!playerColumns.rows.some((column) => String(column.name) === 'status')) {
+    await db.execute(
+      "ALTER TABLE players_in_tiers ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','restricted','retired'))",
+    );
   }
 
   // Keep one tier row per label. Older databases may have accumulated duplicates
@@ -134,27 +144,34 @@ CREATE INDEX IF NOT EXISTS tournaments_status_date ON tournaments(status, starts
 
 async function ensurePublicModes(db: Client) {
   const defaultTiers = ['LT5', 'HT5', 'LT4', 'HT4', 'LT3', 'HT3', 'LT2', 'HT2', 'LT1', 'HT1'];
-  const statements: { sql: string; args: InValue[] }[] = [];
 
   for (const mode of siteModes) {
-    statements.push({
+    await db.execute({
       sql: 'INSERT OR IGNORE INTO modes(name,slug,image_url,description) VALUES(?,?,?,?)',
       args: [mode.name, mode.slug, mode.image, mode.desc],
     });
-    statements.push({
-      sql: 'INSERT OR IGNORE INTO tier_lists(mode_id) SELECT id FROM modes WHERE slug=?',
-      args: [mode.slug],
-    });
-    defaultTiers.forEach((tier, order) => {
-      statements.push({
-        sql: `INSERT OR IGNORE INTO tiers(tier_list_id,name,order_index)
-          SELECT l.id,?,? FROM tier_lists l JOIN modes m ON m.id=l.mode_id WHERE m.slug=?`,
-        args: [tier, order, mode.slug],
-      });
-    });
-  }
 
-  await db.batch(statements, 'write');
+    const modeRow = await db.execute({ sql: 'SELECT id FROM modes WHERE slug=?', args: [mode.slug] });
+    const modeId = Number(modeRow.rows[0]?.id ?? 0);
+    if (!modeId) continue;
+
+    const listRow = await db.execute({ sql: 'SELECT id FROM tier_lists WHERE mode_id=?', args: [modeId] });
+    if (listRow.rows[0]) continue;
+
+    // Seed the default tiers only when a tier list is created. This keeps
+    // tiers deleted by an admin from being recreated on the next cold start.
+    const list = await db.execute({ sql: 'INSERT INTO tier_lists(mode_id) VALUES(?)', args: [modeId] });
+    const listId = Number(list.lastInsertRowid ?? 0);
+    if (!listId) continue;
+
+    await db.batch(
+      defaultTiers.map((tier, order) => ({
+        sql: 'INSERT OR IGNORE INTO tiers(tier_list_id,name,order_index) VALUES(?,?,?)',
+        args: [listId, tier, order],
+      })),
+      'write',
+    );
+  }
 }
 
 export async function dbGet<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined> {
