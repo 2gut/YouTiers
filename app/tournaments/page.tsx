@@ -1,4 +1,5 @@
 import { Footer, Header } from '@/components/Site';
+import { TournamentDate } from '@/components/TournamentDate';
 import { getSession } from '@/lib/server/auth';
 import { listTournaments, tournamentManagerRoles, type TournamentStatus } from '@/lib/server/tournaments';
 import { Trophy } from 'lucide-react';
@@ -14,18 +15,6 @@ const statusMeta: Record<TournamentStatus, { label: string; className: string }>
   finished: { label: 'Завершён', className: 'bg-sky-500/15 text-sky-300' },
   cancelled: { label: 'Отменён', className: 'bg-red-500/15 text-red-300' },
 };
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Дата не указана';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 export default async function TournamentsPage() {
   const [tournaments, user] = await Promise.all([listTournaments(false), getSession()]);
@@ -43,7 +32,7 @@ export default async function TournamentsPage() {
         </div>
         <h2 className="display mt-3 text-xl font-bold">{item.name}</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          {formatDate(item.starts_at)} · {item.format || 'Формат не указан'}
+          <TournamentDate value={item.starts_at} /> · {item.format || 'Формат не указан'}
         </p>
         {item.prize && <p className="mt-2 text-sm text-amber-400">Приз: {item.prize}</p>}
         {item.description && (
