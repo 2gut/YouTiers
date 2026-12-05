@@ -111,6 +111,12 @@ CREATE TABLE IF NOT EXISTS cases (
 );
 CREATE INDEX IF NOT EXISTS cases_user_status ON cases(user_id, status);
 CREATE INDEX IF NOT EXISTS cases_user_created ON cases(user_id, created_at);
+CREATE TABLE IF NOT EXISTS case_daily_claims (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ claim_date TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id, claim_date)
+);
 `);
 
   // Add the profile background column to databases created by older versions.

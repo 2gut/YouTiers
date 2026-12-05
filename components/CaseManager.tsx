@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Gift, PackageOpen, Search, Send, Sparkles, Trophy, Users } from 'lucide-react';
+import { Gift, PackageOpen, Search, Send, Sparkles, Trash2, Trophy, Users } from 'lucide-react';
 
 type CaseRow = {
   id: number;
@@ -41,6 +41,8 @@ export function CaseManager({ setNotice }: { setNotice: (message: string) => voi
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [granting, setGranting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   async function load() {
     const response = await fetch('/api/admin/cases', { cache: 'no-store' });
@@ -89,6 +91,26 @@ export function CaseManager({ setNotice }: { setNotice: (message: string) => voi
   const visible = query.trim()
     ? cases.filter((item) => `${item.username} ${item.card_name || ''} ${item.card_role || ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     : cases;
+
+  async function removeCase(item: CaseRow) {
+    if (confirmDeleteId !== item.id) {
+      setConfirmDeleteId(item.id);
+      return;
+    }
+    setDeletingId(item.id);
+    try {
+      const response = await fetch(`/api/admin/cases/${item.id}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Не удалось удалить кейс.');
+      setConfirmDeleteId(null);
+      setNotice(`Кейс #${item.id} удалён.`);
+      await load();
+    } catch (reason: any) {
+      setNotice(reason?.message || 'Не удалось удалить кейс.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   if (loading) return <div className="admin-loading"><span className="top-loading-orb" />Загружаем кейсы…</div>;
 
@@ -159,6 +181,7 @@ export function CaseManager({ setNotice }: { setNotice: (message: string) => voi
                 <th>КАРТОЧКА</th>
                 <th>ВЫДАЛ</th>
                 <th>ДАТА</th>
+                <th aria-label="Действия"></th>
               </tr>
             </thead>
             <tbody>
@@ -182,6 +205,17 @@ export function CaseManager({ setNotice }: { setNotice: (message: string) => voi
                   </td>
                   <td>{item.granted_by_name || '—'}</td>
                   <td>{new Date(item.created_at).toLocaleDateString('ru-RU')}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={`admin-case-delete${confirmDeleteId === item.id ? ' is-confirming' : ''}`}
+                      onClick={() => removeCase(item)}
+                      disabled={deletingId === item.id}
+                      title={confirmDeleteId === item.id ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить кейс'}
+                    >
+                      {deletingId === item.id ? '…' : confirmDeleteId === item.id ? 'Удалить?' : <Trash2 size={13} />}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

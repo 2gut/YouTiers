@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Clock, Gift, Layers, LogIn, PackageOpen, Sparkles, Trophy, X } from 'lucide-react';
+import { ArrowRight, Clock, Gift, Layers, LogIn, PackageOpen, Search, Sparkles, Trash2, Trophy, UserRound, X } from 'lucide-react';
 import { Footer, Header } from './Site';
 
 type CaseItem = {
@@ -27,6 +27,20 @@ type CasesPayload = {
   pool: { players: number; staff: number; total: number };
 };
 
+type CollectionSummary = {
+  username: string;
+  cards: number;
+  epic: number;
+  legendary: number;
+};
+
+type CollectionView = {
+  username: string;
+  collection: CaseItem[];
+  stats: { total: number; rare: number; epic: number; legendary: number };
+  isSelf: boolean;
+};
+
 const rarityLabels: Record<string, string> = {
   rare: 'Редкая',
   epic: 'Эпическая',
@@ -45,12 +59,30 @@ function countdown(value: string | null, now: number) {
   return hours > 0 ? `${hours}ч ${rest}м` : `${rest}м`;
 }
 
-function CaseCardView({ item, large = false }: { item: CaseItem; large?: boolean }) {
+function CaseCardView({ item, large = false, onDelete, confirming = false, busy = false }: {
+  item: CaseItem;
+  large?: boolean;
+  onDelete?: () => void;
+  confirming?: boolean;
+  busy?: boolean;
+}) {
   const rarity = item.card_rarity || 'rare';
   return (
     <article className={`case-card case-card-${rarity}${large ? ' case-card-large' : ''}`}>
       <div className="case-card-shine" />
       <span className="case-card-rarity">{rarityLabels[rarity] || 'Редкая'}</span>
+      {onDelete && (
+        <button
+          type="button"
+          className={`case-card-delete${confirming ? ' is-confirming' : ''}`}
+          onClick={onDelete}
+          disabled={busy}
+          title={confirming ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить карточку'}
+          aria-label={confirming ? 'Подтвердить удаление карточки' : 'Удалить карточку'}
+        >
+          {busy ? '…' : confirming ? 'Удалить?' : <Trash2 size={12} />}
+        </button>
+      )}
       <img src={`https://mc-heads.net/avatar/${encodeURIComponent(item.card_name || 'Steve')}/128`} alt="" />
       <strong>{item.card_name}</strong>
       <div className="case-card-meta">
@@ -71,6 +103,15 @@ export function CasesPage() {
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [revealed, setRevealed] = useState<CaseItem | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchUsers, setSearchUsers] = useState<CollectionSummary[]>([]);
+  const [searchMe, setSearchMe] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [viewing, setViewing] = useState<CollectionView | null>(null);
+  const [viewingName, setViewingName] = useState<string | null>(null);
 
   async function load() {
     const response = await fetch('/api/cases', { cache: 'no-store' });
@@ -104,6 +145,31 @@ export function CasesPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!data) return;
+    let current = true;
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/cases/collections?q=${encodeURIComponent(searchQuery.trim())}`, { cache: 'no-store' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Не удалось найти игроков.');
+        if (!current) return;
+        setSearchUsers(payload.users || []);
+        setSearchMe(payload.me || '');
+        setSearchError('');
+      } catch (reason: any) {
+        if (current) setSearchError(reason?.message || 'Не удалось найти игроков.');
+      } finally {
+        if (current) setSearching(false);
+      }
+    }, 250);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, data]);
+
   const dailyUnopened = useMemo(() => data?.unopened.find((item) => item.source === 'daily') || null, [data]);
   const canClaim = Boolean(data?.daily.canClaim && !dailyUnopened);
 
@@ -136,6 +202,42 @@ export function CasesPage() {
       setNotice(reason?.message || 'Не удалось открыть кейс.');
     } finally {
       setOpeningId(null);
+    }
+  }
+
+  async function deleteCard(item: CaseItem) {
+    if (confirmDeleteId !== item.id) {
+      setConfirmDeleteId(item.id);
+      return;
+    }
+    setDeletingId(item.id);
+    setNotice('');
+    try {
+      const response = await fetch(`/api/cases/${item.id}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Не удалось удалить карточку.');
+      setConfirmDeleteId(null);
+      setNotice(`Карточка ${item.card_name || ''} удалена из коллекции.`.replace('  ', ' '));
+      await load();
+    } catch (reason: any) {
+      setNotice(reason?.message || 'Не удалось удалить карточку.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function openCollection(username: string) {
+    setViewingName(username);
+    setNotice('');
+    try {
+      const response = await fetch(`/api/cases/collections/${encodeURIComponent(username)}`, { cache: 'no-store' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Не удалось загрузить коллекцию.');
+      setViewing(payload);
+    } catch (reason: any) {
+      setNotice(reason?.message || 'Не удалось загрузить коллекцию.');
+    } finally {
+      setViewingName(null);
     }
   }
 
@@ -231,14 +333,65 @@ export function CasesPage() {
                     <div><strong>Коллекция пока пуста</strong><p>Открой первый кейс — карточка появится здесь.</p></div>
                   </div>
                 ) : (
-                  <div className="cases-collection">
-                    {data.collection.map((item) => <CaseCardView item={item} key={item.id} />)}
+                  <div className="cases-collection" onMouseLeave={() => setConfirmDeleteId(null)}>
+                    {data.collection.map((item) => (
+                      <CaseCardView
+                        item={item}
+                        key={item.id}
+                        onDelete={() => deleteCard(item)}
+                        confirming={confirmDeleteId === item.id}
+                        busy={deletingId === item.id}
+                      />
+                    ))}
                   </div>
                 )}
               </section>
             </div>
 
             <aside className="cases-side">
+              <section className="cases-side-card">
+                <div className="eyebrow">КОЛЛЕКЦИИ ИГРОКОВ</div>
+                <h3>ПОИСК ПО НИКУ</h3>
+                <label className="cases-search">
+                  <Search size={14} />
+                  <input
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Введите ник игрока"
+                    maxLength={32}
+                  />
+                  {searchQuery && (
+                    <button type="button" onClick={() => setSearchQuery('')} aria-label="Очистить поиск"><X size={13} /></button>
+                  )}
+                </label>
+                {searching ? (
+                  <span className="cases-search-note"><span className="top-loading-orb" />Ищем игроков…</span>
+                ) : searchError ? (
+                  <span className="cases-search-note is-error">{searchError}</span>
+                ) : searchUsers.length ? (
+                  <div className="cases-search-list">
+                    {searchUsers.map((user) => (
+                      <button
+                        type="button"
+                        className="cases-search-user"
+                        key={user.username}
+                        onClick={() => openCollection(user.username)}
+                        disabled={viewingName === user.username}
+                      >
+                        <img src={`https://mc-heads.net/avatar/${encodeURIComponent(user.username)}/64`} alt="" />
+                        <span>
+                          <strong>{user.username}{user.username === searchMe ? ' · вы' : ''}</strong>
+                          <small>{user.cards} карточек · {user.legendary} легендарных</small>
+                        </span>
+                        {viewingName === user.username ? <span className="cases-search-busy" /> : <ArrowRight size={13} />}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="cases-search-note"><UserRound size={13} />{searchQuery.trim() ? 'Игроки не найдены.' : 'Пока нет коллекций.'}</div>
+                )}
+                <p>Найдите игрока по нику и откройте его коллекцию карточек. Видны только открытые карточки.</p>
+              </section>
               <section className="cases-side-card">
                 <div className="eyebrow">ЧТО ВНУТРИ</div>
                 <h3>СОСТАВ КЕЙСОВ</h3>
@@ -277,6 +430,31 @@ export function CasesPage() {
             <h2>ВАМ ВЫПАЛО</h2>
             <CaseCardView item={revealed} large />
             <button className="case-reveal-button" onClick={() => setRevealed(null)}>Продолжить</button>
+          </div>
+        </div>
+      )}
+      {viewing && (
+        <div className="case-reveal-backdrop" role="dialog" aria-modal="true" aria-label={`Коллекция ${viewing.username}`} onMouseDown={(event) => { if (event.target === event.currentTarget) setViewing(null); }}>
+          <div className="case-viewer">
+            <button className="case-reveal-close" aria-label="Закрыть" onClick={() => setViewing(null)}><X size={18} /></button>
+            <div className="eyebrow"><Layers size={14} /> КОЛЛЕКЦИЯ ИГРОКА</div>
+            <h2>{viewing.username}</h2>
+            <div className="case-viewer-stats">
+              <span>Всего <b>{viewing.stats.total}</b></span>
+              <span className="is-rare">Редких <b>{viewing.stats.rare}</b></span>
+              <span className="is-epic">Эпических <b>{viewing.stats.epic}</b></span>
+              <span className="is-legendary">Легендарных <b>{viewing.stats.legendary}</b></span>
+            </div>
+            {viewing.collection.length ? (
+              <div className="cases-collection case-viewer-grid">
+                {viewing.collection.map((item) => <CaseCardView item={item} key={item.id} />)}
+              </div>
+            ) : (
+              <div className="cases-empty">
+                <Sparkles size={24} />
+                <div><strong>Коллекция пуста</strong><p>Игрок ещё не открыл ни одной карточки.</p></div>
+              </div>
+            )}
           </div>
         </div>
       )}
