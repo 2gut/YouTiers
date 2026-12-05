@@ -42,7 +42,7 @@ export async function GET() {
         role: key,
         display_role: displayStaffRole(user.role, user.tech_admin, user.support_role),
         avatar_url: user.avatar_url,
-        network_wide: key === 'Owner' || key === 'Admin' || key === 'Tech Admin',
+        network_wide: ['Owner', 'Admin', 'Tech Admin', 'Moderator', 'Helper'].includes(key),
         modes: assignmentsByUser.get(user.id) || [],
       };
     })
