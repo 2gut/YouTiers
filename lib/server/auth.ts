@@ -4,9 +4,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import db from './db';
 
 export const COOKIE_NAME = 'atiers_session';
-export const roles = ['User', 'Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Owner'] as const;
+export const roles = ['User', 'Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Tech Admin', 'Owner'] as const;
 export type Role = typeof roles[number];
-export type SessionUser = { id: number; username: string; email: string; role: Role; avatar_url: string | null };
+export type SessionUser = { id: number; username: string; email: string; role: Role; avatar_url: string | null; isTechAdmin?: boolean };
 const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'local-dev-secret-change-before-deploy-atiers');
 
 export async function issueSession(user: SessionUser) {
@@ -19,8 +19,17 @@ export async function getSession(request?: NextRequest): Promise<SessionUser | n
     const token = request?.cookies.get(COOKIE_NAME)?.value ?? (await cookies()).get(COOKIE_NAME)?.value;
     if (!token) return null;
     const { payload } = await jwtVerify(token, secret);
-    const user = await db.prepare('SELECT id,username,email,role,avatar_url,banned FROM users WHERE id=?').get(Number(payload.sub)) as (SessionUser & { banned: number }) | undefined;
-    return user && !user.banned ? user : null;
+    const user = await db.prepare('SELECT id,username,email,role,avatar_url,tech_admin,banned FROM users WHERE id=?').get(Number(payload.sub)) as (Omit<SessionUser, 'role'> & { role: string; tech_admin: number; banned: number }) | undefined;
+    if (!user || user.banned) return null;
+    const isTechAdmin = Boolean(user.tech_admin);
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      role: (isTechAdmin ? 'Tech Admin' : user.role) as Role,
+      avatar_url: user.avatar_url,
+      isTechAdmin,
+    };
   } catch { return null; }
 }
 
@@ -31,7 +40,8 @@ export function jsonError(message: string, status = 400) {
 export async function requireRole(request: NextRequest, allowed: Role[]) {
   const user = await getSession(request);
   if (!user) return { user: null, response: jsonError('Authentication required', 401) };
-  if (!allowed.includes(user.role)) return { user: null, response: jsonError('Insufficient permissions', 403) };
+  // The Tech Admin is the technical owner of the site and has every right.
+  if (user.role !== 'Tech Admin' && !allowed.includes(user.role)) return { user: null, response: jsonError('Insufficient permissions', 403) };
   return { user, response: null };
 }
 

@@ -1,4 +1,5 @@
-import { createClient, type Client, type InValue, type Transaction } from '@libsql/client/web';
+import { createClient as createNodeClient } from '@libsql/client';
+import { createClient as createWebClient, type Client, type InValue, type Transaction } from '@libsql/client/web';
 import bcrypt from 'bcryptjs';
 import { modes as siteModes } from '@/lib/data';
 
@@ -9,7 +10,10 @@ function getClient(): Client {
   if (!client) {
     const url = process.env.TURSO_DATABASE_URL;
     if (!url) throw new Error('TURSO_DATABASE_URL is not set. Add it to .env.local or your hosting environment.');
-    client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+    // `file:` URLs are handy for local development and never used in production.
+    client = url.startsWith('file:')
+      ? createNodeClient({ url })
+      : createWebClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
   }
   return client;
 }
@@ -84,12 +88,40 @@ CREATE TABLE IF NOT EXISTS tournaments (
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS tournaments_status_date ON tournaments(status, starts_at);
+CREATE TABLE IF NOT EXISTS staff_modes (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ mode_id INTEGER NOT NULL REFERENCES modes(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id, mode_id)
+);
+CREATE TABLE IF NOT EXISTS cases (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ source TEXT NOT NULL DEFAULT 'daily' CHECK(source IN ('daily','admin')),
+ granted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+ status TEXT NOT NULL DEFAULT 'unopened' CHECK(status IN ('unopened','opened')),
+ card_name TEXT,
+ card_kind TEXT CHECK(card_kind IN ('player','staff')),
+ card_tier TEXT,
+ card_role TEXT,
+ card_mode TEXT,
+ card_rarity TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ opened_at TEXT
+);
+CREATE INDEX IF NOT EXISTS cases_user_status ON cases(user_id, status);
+CREATE INDEX IF NOT EXISTS cases_user_created ON cases(user_id, created_at);
 `);
 
   // Add the profile background column to databases created by older versions.
   const userColumns = await db.execute('PRAGMA table_info(users)');
   if (!userColumns.rows.some((column) => String(column.name) === 'profile_background_url')) {
     await db.execute('ALTER TABLE users ADD COLUMN profile_background_url TEXT');
+  }
+  // Tech Admins keep the regular Admin role in SQLite (the original role CHECK
+  // predates this role) and are identified by a dedicated flag instead.
+  if (!userColumns.rows.some((column) => String(column.name) === 'tech_admin')) {
+    await db.execute('ALTER TABLE users ADD COLUMN tech_admin INTEGER NOT NULL DEFAULT 0');
   }
 
   // Player statuses (Restricted / Retired) were added after the first release.

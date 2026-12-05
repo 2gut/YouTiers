@@ -2,7 +2,7 @@ import { jwtVerify } from 'jose';
 import { NextRequest, NextResponse } from 'next/server';
 
 const cookieName = 'atiers_session';
-const allowedRoles = new Set(['Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Owner']);
+const allowedRoles = new Set(['Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Tech Admin', 'Owner']);
 const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'local-dev-secret-change-before-deploy-atiers');
 
 export async function proxy(request: NextRequest) {

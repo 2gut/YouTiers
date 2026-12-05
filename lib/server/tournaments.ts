@@ -1,8 +1,8 @@
 import db from './db';
 import type { Role } from './auth';
 
-export const tournamentManagerRoles: Role[] = ['Manager', 'Senior Manager', 'Admin', 'Owner'];
-export const tournamentEditorRoles: Role[] = ['Senior Manager', 'Admin', 'Owner'];
+export const tournamentManagerRoles: Role[] = ['Manager', 'Senior Manager', 'Admin', 'Tech Admin', 'Owner'];
+export const tournamentEditorRoles: Role[] = ['Senior Manager', 'Admin', 'Tech Admin', 'Owner'];
 
 export const tournamentStatuses = ['draft', 'registration', 'ongoing', 'finished', 'cancelled'] as const;
 export type TournamentStatus = (typeof tournamentStatuses)[number];

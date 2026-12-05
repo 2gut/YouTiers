@@ -112,6 +112,8 @@ export function TierPage({ slug }: { slug: string }) {
           </div>
           <div className="rank-mode-actions">
             <a href="https://discord.gg/ehjd9WHVca" target="_blank" rel="noopener noreferrer">Discord <span>↗</span></a>
+            <Link href="/top">Общий топ</Link>
+            <Link href="/staff">Команда</Link>
             <Link href="/rules">Правила</Link>
             <a className="rank-test-action" href={testChannel} target="_blank" rel="noopener noreferrer">
               <Trophy size={15} />Пройти тест <ArrowRight size={14} />

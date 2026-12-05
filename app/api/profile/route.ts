@@ -6,12 +6,17 @@ type ProfileUser = {
   id: number;
   username: string;
   role: string;
+  tech_admin?: number;
   avatar_url: string | null;
   profile_background_url: string | null;
   created_at: string;
   email?: string;
   isRegistered?: boolean;
 };
+
+function publicRole(user: ProfileUser) {
+  return user.tech_admin ? 'Tech Admin' : user.role;
+}
 
 export async function GET(request: NextRequest) {
   const session = await getSession(request);
@@ -20,7 +25,7 @@ export async function GET(request: NextRequest) {
   let target: ProfileUser | undefined;
   let isRegistered = false;
   if (requestedPlayer) {
-    target = await db.prepare(`SELECT id,username,role,avatar_url,profile_background_url,created_at
+    target = await db.prepare(`SELECT id,username,role,tech_admin,avatar_url,profile_background_url,created_at
       FROM users WHERE username=? COLLATE NOCASE AND banned=0`).get(requestedPlayer) as ProfileUser | undefined;
     if (target) {
       isRegistered = true;
@@ -45,7 +50,7 @@ export async function GET(request: NextRequest) {
     }
   } else {
     if (!session) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    target = await db.prepare(`SELECT id,username,email,role,avatar_url,profile_background_url,created_at
+    target = await db.prepare(`SELECT id,username,email,role,tech_admin,avatar_url,profile_background_url,created_at
       FROM users WHERE id=? AND banned=0`).get(session.id) as ProfileUser | undefined;
     if (!target) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     isRegistered = true;
@@ -88,11 +93,11 @@ export async function GET(request: NextRequest) {
     : [];
 
   const user = isOwnProfile
-    ? { ...target, isRegistered }
+    ? { ...target, role: publicRole(target), isRegistered }
     : {
         id: target.id,
         username: target.username,
-        role: target.role,
+        role: publicRole(target),
         avatar_url: target.avatar_url,
         profile_background_url: target.profile_background_url,
         created_at: target.created_at,

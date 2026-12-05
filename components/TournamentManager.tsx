@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-type Role = 'User' | 'Tiertester' | 'Manager' | 'Senior Manager' | 'Admin' | 'Owner';
+type Role = 'User' | 'Tiertester' | 'Manager' | 'Senior Manager' | 'Admin' | 'Tech Admin' | 'Owner';
 
 type CurrentUser = { id: number; role: Role };
 
@@ -56,7 +56,7 @@ const statusMeta: Record<string, { label: string; className: string }> = {
   cancelled: { label: 'Отменён', className: 'bg-red-500/15 text-red-300' },
 };
 
-const privilegedRoles: Role[] = ['Senior Manager', 'Admin', 'Owner'];
+const privilegedRoles: Role[] = ['Senior Manager', 'Admin', 'Tech Admin', 'Owner'];
 
 function toLocalInput(value: string) {
   const date = new Date(value);
