@@ -134,7 +134,7 @@ export function Admin(){
     ['assign','Выдать тир'],
     ['tiers','Тир-листы'],
     ...(canSeeUsers?[['users','Пользователи'] as [string,string]]:[]),
-    ...(canManageStaff?[['staff','Команда'] as [string,string]]:[]),
+    ...(canManageStaff?[['staff','Стафф YouTiers'] as [string,string]]:[]),
     ...(canManageCases?[['cases','Кейсы'] as [string,string]]:[]),
     ['modes','Режимы'],
     ['settings','Настройки сайта'],
