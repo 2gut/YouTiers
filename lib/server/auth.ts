@@ -2,11 +2,12 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import db from './db';
+import { effectiveStaffRole } from './staff';
 
 export const COOKIE_NAME = 'atiers_session';
-export const roles = ['User', 'Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Tech Admin', 'Owner'] as const;
+export const roles = ['User', 'Tiertester', 'Manager', 'Senior Manager', 'Admin', 'Tech Admin', 'Moderator', 'Helper', 'Owner'] as const;
 export type Role = typeof roles[number];
-export type SessionUser = { id: number; username: string; email: string; role: Role; avatar_url: string | null; isTechAdmin?: boolean };
+export type SessionUser = { id: number; username: string; email: string; role: Role; avatar_url: string | null; isTechAdmin?: boolean; supportRole?: string | null };
 const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'local-dev-secret-change-before-deploy-atiers');
 
 export async function issueSession(user: SessionUser) {
@@ -19,16 +20,17 @@ export async function getSession(request?: NextRequest): Promise<SessionUser | n
     const token = request?.cookies.get(COOKIE_NAME)?.value ?? (await cookies()).get(COOKIE_NAME)?.value;
     if (!token) return null;
     const { payload } = await jwtVerify(token, secret);
-    const user = await db.prepare('SELECT id,username,email,role,avatar_url,tech_admin,banned FROM users WHERE id=?').get(Number(payload.sub)) as (Omit<SessionUser, 'role'> & { role: string; tech_admin: number; banned: number }) | undefined;
+    const user = await db.prepare('SELECT id,username,email,role,avatar_url,tech_admin,support_role,banned FROM users WHERE id=?').get(Number(payload.sub)) as (Omit<SessionUser, 'role'> & { role: string; tech_admin: number; support_role: string | null; banned: number }) | undefined;
     if (!user || user.banned) return null;
     const isTechAdmin = Boolean(user.tech_admin);
     return {
       id: user.id,
       username: user.username,
       email: user.email,
-      role: (isTechAdmin ? 'Tech Admin' : user.role) as Role,
+      role: effectiveStaffRole(user.role, user.tech_admin, user.support_role) as Role,
       avatar_url: user.avatar_url,
       isTechAdmin,
+      supportRole: user.support_role,
     };
   } catch { return null; }
 }

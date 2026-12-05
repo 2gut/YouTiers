@@ -94,25 +94,31 @@ export function StaffManager({ setNotice }: { setNotice: (message: string) => vo
                 <span>{member.display_role}</span>
               </div>
             </div>
-            <div className="admin-mode-picks">
-              {modes.map((mode) => {
-                const active = (selected[member.id] || []).includes(mode.id);
-                return (
-                  <button
-                    type="button"
-                    key={mode.id}
-                    className={active ? 'active' : ''}
-                    onClick={() => toggle(member.id, mode.id)}
-                    aria-pressed={active}
-                  >
-                    {active && <Check size={12} />}{mode.name}
-                  </button>
-                );
-              })}
-            </div>
-            <button className="admin-save-button" onClick={() => save(member)} disabled={saving === member.id}>
-              <Save size={14} /> {saving === member.id ? 'Сохраняем…' : 'Сохранить'}
-            </button>
+            {member.role === 'Moderator' || member.role === 'Helper' ? (
+              <p className="admin-support-note">Поддержка сети в Discord — режимы не назначаются.</p>
+            ) : (
+              <>
+                <div className="admin-mode-picks">
+                  {modes.map((mode) => {
+                    const active = (selected[member.id] || []).includes(mode.id);
+                    return (
+                      <button
+                        type="button"
+                        key={mode.id}
+                        className={active ? 'active' : ''}
+                        onClick={() => toggle(member.id, mode.id)}
+                        aria-pressed={active}
+                      >
+                        {active && <Check size={12} />}{mode.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button className="admin-save-button" onClick={() => save(member)} disabled={saving === member.id}>
+                  <Save size={14} /> {saving === member.id ? 'Сохраняем…' : 'Сохранить'}
+                </button>
+              </>
+            )}
           </article>
         ))}
       </div>

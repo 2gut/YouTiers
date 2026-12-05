@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { getSession } from '@/lib/server/auth';
+import { publicRoleLabel } from '@/lib/server/staff';
 
 type ProfileUser = {
   id: number;
   username: string;
   role: string;
   tech_admin?: number;
+  support_role?: string | null;
   avatar_url: string | null;
   profile_background_url: string | null;
   created_at: string;
@@ -15,7 +17,7 @@ type ProfileUser = {
 };
 
 function publicRole(user: ProfileUser) {
-  return user.tech_admin ? 'Tech Admin' : user.role;
+  return publicRoleLabel(user.role, user.tech_admin, user.support_role);
 }
 
 export async function GET(request: NextRequest) {
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
   let target: ProfileUser | undefined;
   let isRegistered = false;
   if (requestedPlayer) {
-    target = await db.prepare(`SELECT id,username,role,tech_admin,avatar_url,profile_background_url,created_at
+    target = await db.prepare(`SELECT id,username,role,tech_admin,support_role,avatar_url,profile_background_url,created_at
       FROM users WHERE username=? COLLATE NOCASE AND banned=0`).get(requestedPlayer) as ProfileUser | undefined;
     if (target) {
       isRegistered = true;
@@ -50,7 +52,7 @@ export async function GET(request: NextRequest) {
     }
   } else {
     if (!session) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    target = await db.prepare(`SELECT id,username,email,role,tech_admin,avatar_url,profile_background_url,created_at
+    target = await db.prepare(`SELECT id,username,email,role,tech_admin,support_role,avatar_url,profile_background_url,created_at
       FROM users WHERE id=? AND banned=0`).get(session.id) as ProfileUser | undefined;
     if (!target) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     isRegistered = true;

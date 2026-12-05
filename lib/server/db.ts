@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
  email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
  role TEXT NOT NULL DEFAULT 'User' CHECK(role IN ('Owner','Admin','Senior Manager','Manager','Tiertester','User')),
- avatar_url TEXT, profile_background_url TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, banned INTEGER NOT NULL DEFAULT 0
+ avatar_url TEXT, profile_background_url TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, banned INTEGER NOT NULL DEFAULT 0,
+ support_role TEXT
 );
 CREATE TABLE IF NOT EXISTS modes (
  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -128,6 +129,12 @@ CREATE TABLE IF NOT EXISTS case_daily_claims (
   // predates this role) and are identified by a dedicated flag instead.
   if (!userColumns.rows.some((column) => String(column.name) === 'tech_admin')) {
     await db.execute('ALTER TABLE users ADD COLUMN tech_admin INTEGER NOT NULL DEFAULT 0');
+  }
+  // Discord support roles (Network Moderator / Network Helper) are stored next
+  // to the regular role because the original users.role CHECK cannot be widened
+  // without rebuilding the table.
+  if (!userColumns.rows.some((column) => String(column.name) === 'support_role')) {
+    await db.execute('ALTER TABLE users ADD COLUMN support_role TEXT');
   }
 
   // Player statuses (Restricted / Retired) were added after the first release.

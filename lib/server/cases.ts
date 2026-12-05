@@ -11,7 +11,7 @@ export type CaseCard = {
 };
 
 type PlayerRow = { player_name: string; mode_name: string; mode_slug: string };
-type StaffRow = { id: number; username: string; role: string; tech_admin: number };
+type StaffRow = { id: number; username: string; role: string; tech_admin: number; support_role: string | null };
 
 export type CasePool = {
   cards: CaseCard[];
@@ -34,8 +34,8 @@ export async function buildCasePool(): Promise<CasePool> {
       JOIN modes m ON m.id=l.mode_id
       WHERE t.name='LT3' AND COALESCE(p.status,'active')='active'
       ORDER BY p.player_name COLLATE NOCASE,m.id`).all() as Promise<PlayerRow[]>,
-    db.prepare(`SELECT id,username,role,tech_admin FROM users
-      WHERE banned=0 AND (tech_admin=1 OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
+    db.prepare(`SELECT id,username,role,tech_admin,support_role FROM users
+      WHERE banned=0 AND (tech_admin=1 OR support_role IN ('Moderator','Helper') OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
       ORDER BY username COLLATE NOCASE`).all() as Promise<StaffRow[]>,
   ]);
 
@@ -59,13 +59,13 @@ export async function buildCasePool(): Promise<CasePool> {
   }));
 
   for (const member of staff) {
-    if (!isStaffRole(member.role, member.tech_admin)) continue;
-    const key = staffRoleKey(member.role, member.tech_admin);
+    if (!isStaffRole(member.role, member.tech_admin, member.support_role)) continue;
+    const key = staffRoleKey(member.role, member.tech_admin, member.support_role);
     cards.push({
       name: member.username,
       kind: 'staff',
       tier: null,
-      role: displayStaffRole(member.role, member.tech_admin),
+      role: displayStaffRole(member.role, member.tech_admin, member.support_role),
       mode: null,
       rarity: staffRarity(key),
     });

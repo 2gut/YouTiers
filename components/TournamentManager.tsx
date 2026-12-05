@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-type Role = 'User' | 'Tiertester' | 'Manager' | 'Senior Manager' | 'Admin' | 'Tech Admin' | 'Owner';
+type Role = 'User' | 'Tiertester' | 'Manager' | 'Senior Manager' | 'Admin' | 'Tech Admin' | 'Moderator' | 'Helper' | 'Owner';
 
 type CurrentUser = { id: number; role: Role };
 

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db, { withTransaction, txRun } from '@/lib/server/db';
 import { requireRole, jsonError } from '@/lib/server/auth';
-import { displayStaffRole, isStaffRole, staffRoleKey, staffRoleOrder } from '@/lib/server/staff';
+import { displayStaffRole, isStaffRole, isSupportRole, staffRoleKey, staffRoleOrder } from '@/lib/server/staff';
 
 type StaffRow = {
   id: number;
   username: string;
   role: string;
   tech_admin: number;
+  support_role: string | null;
   avatar_url: string | null;
 };
 
@@ -19,8 +20,8 @@ export async function GET(request: NextRequest) {
 
   const [modes, users, assignments] = await Promise.all([
     db.prepare('SELECT id,name,slug FROM modes ORDER BY id').all() as Promise<ModeRow[]>,
-    db.prepare(`SELECT id,username,role,tech_admin,avatar_url FROM users
-      WHERE banned=0 AND (tech_admin=1 OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
+    db.prepare(`SELECT id,username,role,tech_admin,support_role,avatar_url FROM users
+      WHERE banned=0 AND (tech_admin=1 OR support_role IN ('Moderator','Helper') OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
       ORDER BY username COLLATE NOCASE`).all() as Promise<StaffRow[]>,
     db.prepare('SELECT user_id,mode_id FROM staff_modes').all() as Promise<{ user_id: number; mode_id: number }[]>,
   ]);
@@ -33,12 +34,12 @@ export async function GET(request: NextRequest) {
   }
 
   const staff = users
-    .filter((user) => isStaffRole(user.role, user.tech_admin))
+    .filter((user) => isStaffRole(user.role, user.tech_admin, user.support_role))
     .map((user) => ({
       id: user.id,
       username: user.username,
-      role: staffRoleKey(user.role, user.tech_admin),
-      display_role: displayStaffRole(user.role, user.tech_admin),
+      role: staffRoleKey(user.role, user.tech_admin, user.support_role),
+      display_role: displayStaffRole(user.role, user.tech_admin, user.support_role),
       avatar_url: user.avatar_url,
       mode_ids: assignmentsByUser.get(user.id) || [],
     }))
@@ -58,10 +59,13 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const userId = Number(body.user_id);
     if (!Number.isInteger(userId) || userId <= 0) return jsonError('Invalid user.');
-    const target = await db.prepare('SELECT id,role,tech_admin FROM users WHERE id=? AND banned=0').get(userId) as
-      | { id: number; role: string; tech_admin: number }
+    const target = await db.prepare('SELECT id,role,tech_admin,support_role FROM users WHERE id=? AND banned=0').get(userId) as
+      | { id: number; role: string; tech_admin: number; support_role: string | null }
       | undefined;
-    if (!target || !isStaffRole(target.role, target.tech_admin)) return jsonError('User is not a staff member.', 404);
+    if (!target || !isStaffRole(target.role, target.tech_admin, target.support_role)) return jsonError('User is not a staff member.', 404);
+    if (isSupportRole(target.support_role) && !target.tech_admin) {
+      return jsonError('Роли поддержки сети не привязаны к режимам.', 400);
+    }
 
     const modeIds: number[] = [];
     for (const value of Array.isArray(body.mode_ids) ? body.mode_ids : []) {

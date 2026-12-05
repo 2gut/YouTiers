@@ -1,4 +1,9 @@
-export const staffRoles = ['Owner', 'Tech Admin', 'Admin', 'Senior Manager', 'Manager', 'Tiertester'] as const;
+export const staffRoles = ['Owner', 'Tech Admin', 'Admin', 'Senior Manager', 'Manager', 'Tiertester', 'Moderator', 'Helper'] as const;
+
+// Support roles live in users.support_role instead of users.role because the
+// original role CHECK cannot be widened without rebuilding the table.
+export const supportRoles = ['Moderator', 'Helper'] as const;
+export type SupportRole = typeof supportRoles[number];
 
 export const staffRoleLabels: Record<string, string> = {
   Owner: 'Владелец Сети',
@@ -7,6 +12,8 @@ export const staffRoleLabels: Record<string, string> = {
   'Senior Manager': 'Менеджер Сети',
   Manager: 'Менеджер Сети',
   Tiertester: 'Тиртестер',
+  Moderator: 'Модератор Сети',
+  Helper: 'Хелпер Сети',
 };
 
 export const staffRoleOrder: Record<string, number> = {
@@ -16,17 +23,35 @@ export const staffRoleOrder: Record<string, number> = {
   'Senior Manager': 3,
   Manager: 4,
   Tiertester: 5,
+  Moderator: 6,
+  Helper: 7,
 };
 
-export function isStaffRole(role: string, techAdmin?: number | boolean) {
-  return Boolean(techAdmin) || (staffRoles as readonly string[]).includes(role);
+export function isSupportRole(value: unknown): value is SupportRole {
+  return typeof value === 'string' && (supportRoles as readonly string[]).includes(value);
 }
 
-export function displayStaffRole(role: string, techAdmin?: number | boolean) {
-  if (techAdmin) return staffRoleLabels['Tech Admin'];
-  return staffRoleLabels[role] || role;
+export function effectiveStaffRole(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
+  if (techAdmin) return 'Tech Admin';
+  if (isSupportRole(supportRole)) return supportRole;
+  return role;
 }
 
-export function staffRoleKey(role: string, techAdmin?: number | boolean) {
-  return techAdmin ? 'Tech Admin' : role;
+export function isStaffRole(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
+  return (staffRoles as readonly string[]).includes(effectiveStaffRole(role, techAdmin, supportRole));
+}
+
+export function displayStaffRole(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
+  const key = effectiveStaffRole(role, techAdmin, supportRole);
+  return staffRoleLabels[key] || role;
+}
+
+export function staffRoleKey(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
+  return effectiveStaffRole(role, techAdmin, supportRole);
+}
+
+export function publicRoleLabel(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
+  const key = effectiveStaffRole(role, techAdmin, supportRole);
+  if (key === 'User') return 'Игрок';
+  return staffRoleLabels[key] || key;
 }

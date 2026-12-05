@@ -7,6 +7,7 @@ type StaffRow = {
   username: string;
   role: string;
   tech_admin: number;
+  support_role: string | null;
   avatar_url: string | null;
 };
 
@@ -16,8 +17,8 @@ type AssignmentRow = { user_id: number; mode_id: number; mode_name: string; mode
 export async function GET() {
   const [modes, users, assignments] = await Promise.all([
     db.prepare('SELECT id,name,slug FROM modes ORDER BY id').all() as Promise<ModeRow[]>,
-    db.prepare(`SELECT id,username,role,tech_admin,avatar_url FROM users
-      WHERE banned=0 AND (tech_admin=1 OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
+    db.prepare(`SELECT id,username,role,tech_admin,support_role,avatar_url FROM users
+      WHERE banned=0 AND (tech_admin=1 OR support_role IN ('Moderator','Helper') OR role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))
       ORDER BY username COLLATE NOCASE`).all() as Promise<StaffRow[]>,
     db.prepare(`SELECT sm.user_id,sm.mode_id,m.name AS mode_name,m.slug AS mode_slug
       FROM staff_modes sm JOIN modes m ON m.id=sm.mode_id
@@ -32,14 +33,14 @@ export async function GET() {
   }
 
   const staff = users
-    .filter((user) => isStaffRole(user.role, user.tech_admin))
+    .filter((user) => isStaffRole(user.role, user.tech_admin, user.support_role))
     .map((user) => {
-      const key = staffRoleKey(user.role, user.tech_admin);
+      const key = staffRoleKey(user.role, user.tech_admin, user.support_role);
       return {
         id: user.id,
         username: user.username,
         role: key,
-        display_role: displayStaffRole(user.role, user.tech_admin),
+        display_role: displayStaffRole(user.role, user.tech_admin, user.support_role),
         avatar_url: user.avatar_url,
         network_wide: key === 'Owner' || key === 'Admin' || key === 'Tech Admin',
         modes: assignmentsByUser.get(user.id) || [],

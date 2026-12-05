@@ -67,7 +67,7 @@ export function Admin(){
   const [notice,setNotice]=useState('')
   const [maintenance,setMaintenance]=useState(false)
   const [maintenanceSaving,setMaintenanceSaving]=useState(false)
-  const roleLabels:Record<string,string>={User:'Игрок',Tiertester:'Тиртестер',Manager:'Менеджер','Senior Manager':'Старший менеджер',Admin:'Администратор','Tech Admin':'Тех Админ',Owner:'Владелец'}
+  const roleLabels:Record<string,string>={User:'Игрок',Tiertester:'Тиртестер',Manager:'Менеджер','Senior Manager':'Старший менеджер',Admin:'Администратор','Tech Admin':'Тех Админ',Moderator:'Модератор Сети',Helper:'Хелпер Сети',Owner:'Владелец'}
   const canSeeUsers=['Owner','Admin','Senior Manager','Tech Admin'].includes(user?.role)
   const canManageStaff=['Owner','Admin','Tech Admin'].includes(user?.role)
   const canManageCases=user?.role==='Owner'
@@ -139,7 +139,7 @@ export function Admin(){
     ['modes','Режимы'],
     ['settings','Настройки сайта'],
   ]
-  const assignableRoles=['User','Tiertester','Manager','Senior Manager','Admin','Tech Admin','Owner']
+  const assignableRoles=['User','Tiertester','Manager','Senior Manager','Admin','Moderator','Helper','Tech Admin','Owner']
 
   return <><Header/><main className="admin-page">
     <section className="admin-hero">
@@ -172,7 +172,7 @@ export function Admin(){
           <tbody>{users.map(u=>{
             const canEdit=canAssignRoles||(user.role==='Senior Manager'&&!u.tech_admin&&['User','Tiertester'].includes(u.role))
             return <tr key={u.id}>
-              <td><strong>{u.username}</strong>{u.banned?<span className="admin-banned">BANNED</span>:null}{u.tech_admin?<span className="admin-tech-badge">TECH</span>:null}</td>
+              <td><strong>{u.username}</strong>{u.banned?<span className="admin-banned">BANNED</span>:null}{u.tech_admin?<span className="admin-tech-badge">TECH</span>:null}{u.support_role?<span className="admin-support-badge">SUPPORT</span>:null}</td>
               <td className="admin-muted">{u.email}</td>
               <td>{roleLabels[u.role]||u.role}</td>
               <td>{canAssignRoles?<select value={u.role} onChange={e=>role(u.id,e.target.value)} className="admin-role-select">{assignableRoles.map(x=><option key={x} value={x}>{roleLabels[x]||x}</option>)}</select>:canEdit?<button className="admin-save-button" onClick={()=>role(u.id,'Manager')}>Повысить до менеджера</button>:<span className="admin-muted">{roleLabels[u.role]||u.role}</span>}</td>

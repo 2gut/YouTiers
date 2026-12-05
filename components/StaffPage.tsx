@@ -59,7 +59,7 @@ export function StaffPage() {
           <div className="staff-hero-glow" />
           <div className="staff-pill"><Crown size={15} /> Наша команда</div>
           <h1>ПОЗНАКОМЬТЕСЬ <span>С КОМАНДОЙ</span></h1>
-          <p>Люди, которые делают YouTiers лучше каждый день: тиртестеры, администраторы и техническая команда проекта.</p>
+          <p>Люди, которые делают YouTiers лучше каждый день: тиртестеры, администраторы, модераторы, хелперы и техническая команда проекта.</p>
           <div className="staff-hero-stats">
             <span><Users size={15} /><b>{staff.length}</b> человек в команде</span>
             <span><Shield size={15} /><b>{modes.length}</b> режимов</span>
