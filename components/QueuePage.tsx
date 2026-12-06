@@ -7,7 +7,7 @@ import { ArrowRight, Clock, LogIn, Radio, Swords, Timer, Trophy, UserRound, User
 import { Footer, Header } from './Site';
 
 type QueueStatus = 'open' | 'paused' | 'closed';
-type Permissions = { authenticated: boolean; canTest: boolean; canManage: boolean };
+type Permissions = { authenticated: boolean; canTest: boolean; canTake?: boolean; canManage: boolean };
 
 type ModeSummary = {
   id: number;
@@ -311,14 +311,18 @@ export function QueuePage() {
 
                       {permissions?.canTest && (
                         <div className="queue-staff-actions">
-                          <button
-                            type="button"
-                            className="queue-take-button"
-                            onClick={() => act('take')}
-                            disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting}
-                          >
-                            <Swords size={14} /> {ownActive ? 'У тебя активный тест' : 'Взять следующего'}
-                          </button>
+                          {permissions.canTake ? (
+                            <button
+                              type="button"
+                              className="queue-take-button"
+                              onClick={() => act('take')}
+                              disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting}
+                            >
+                              <Swords size={14} /> {ownActive ? 'У тебя активный тест' : 'Взять следующего'}
+                            </button>
+                          ) : (
+                            <span className="queue-closed-note"><X size={14} /> Ты не назначен на этот режим.</span>
+                          )}
                           {permissions.canManage && (
                             <>
                               {detail.queue.status !== 'open' && <button type="button" onClick={() => act('open')} disabled={busy === 'open'}>Открыть</button>}
@@ -362,7 +366,7 @@ export function QueuePage() {
                                   <small>{joinedLabel(entry.joined_at)} в очереди</small>
                                 </div>
                                 {entry.is_me && <em>ты</em>}
-                                {permissions?.canTest && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
+                                {permissions?.canTake && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
                                   <button type="button" onClick={() => act('take', { entryId: entry.id })} disabled={busy === 'take'}>Взять</button>
                                 )}
                               </div>

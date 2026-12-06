@@ -14,6 +14,27 @@ export function canManageQueue(role: string | undefined | null) {
   return Boolean(role && (queueManageRoles as readonly string[]).includes(role));
 }
 
+// Owner, Admin and Tech Admin cover every mode automatically. Managers and
+// Tiertesters only cover the modes picked for them in the admin panel, and an
+// unassigned tester is treated as a fallback for every mode.
+const networkWideTestRoles = ['Owner', 'Admin', 'Tech Admin'];
+
+export async function canTakeQueueTest(session: SessionUser | null, modeId: number) {
+  if (!session || !canTestQueue(session.role)) return false;
+  if (networkWideTestRoles.includes(session.role)) return true;
+  const rows = await db.prepare('SELECT mode_id FROM staff_modes WHERE user_id=?').all(session.id) as { mode_id: number }[];
+  if (!rows.length) return true;
+  return rows.some((row) => Number(row.mode_id) === Number(modeId));
+}
+
+// Mode ids a tester is responsible for. An empty list means "every mode".
+export async function testerModeIds(session: SessionUser | null) {
+  if (!session || !canTestQueue(session.role)) return [];
+  if (networkWideTestRoles.includes(session.role)) return [];
+  const rows = await db.prepare('SELECT mode_id FROM staff_modes WHERE user_id=?').all(session.id) as { mode_id: number }[];
+  return rows.map((row) => Number(row.mode_id));
+}
+
 export type QueueMode = {
   id: number;
   name: string;
@@ -53,12 +74,21 @@ export async function queueOverview(session: SessionUser | null) {
     FROM modes m LEFT JOIN test_queues q ON q.mode_id=m.id
     ORDER BY m.id`).all() as ModeRow[];
 
-  const assigned = await db.prepare(`SELECT sm.mode_id,COUNT(*) AS total
+  const assigned = await db.prepare(`SELECT sm.mode_id,COUNT(DISTINCT sm.user_id) AS total
     FROM staff_modes sm JOIN users u ON u.id=sm.user_id
     WHERE ${testerFilter} GROUP BY sm.mode_id`).all() as { mode_id: number; total: number }[];
   const assignedByMode = new Map(assigned.map((row) => [row.mode_id, row.total]));
+  const networkWide = await db.prepare(`SELECT COUNT(*) AS total FROM users u
+    WHERE ${testerFilter} AND (u.tech_admin=1 OR u.role IN ('Owner','Admin'))`).get() as { total: number } | undefined;
+  const networkWideTotal = networkWide?.total ?? 0;
   const fallback = await db.prepare(`SELECT COUNT(*) AS total FROM users u WHERE ${testerFilter}`).get() as { total: number } | undefined;
   const fallbackTotal = fallback?.total ?? 0;
+  // A mode nobody was assigned to stays open to every tester.
+  const testerCount = (modeId: number) => {
+    const own = assignedByMode.get(modeId) ?? 0;
+    if (own) return own + networkWideTotal;
+    return assigned.length ? networkWideTotal : fallbackTotal;
+  };
 
   const me = session
     ? await db.prepare(`SELECT e.id,e.mode_id,m.slug AS mode_slug,e.status,
@@ -84,7 +114,7 @@ export async function queueOverview(session: SessionUser | null) {
       capacity: mode.capacity,
       waiting: mode.waiting,
       in_progress: mode.in_progress,
-      testers: assignedByMode.get(mode.id) ?? fallbackTotal,
+      testers: testerCount(mode.id),
       tests_month: mode.tests_month,
       me: meByMode.get(mode.id) ?? null,
     })),
@@ -124,10 +154,14 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
       tester_id: number | null; tester: string | null; tester_avatar: string | null; tier_name: string | null; test_status: string | null;
     }[];
 
-  const assigned = await db.prepare(`SELECT u.id,u.username,u.avatar_url,u.role
-    FROM staff_modes sm JOIN users u ON u.id=sm.user_id
-    WHERE sm.mode_id=? AND ${testerFilter}
-    ORDER BY u.username COLLATE NOCASE`).all(mode.id) as { id: number; username: string; avatar_url: string | null; role: string }[];
+  // Testers assigned to this mode plus the network-wide staff. When nobody is
+  // assigned yet every tester is listed so a new mode is still testable.
+  const assigned = await db.prepare(`SELECT DISTINCT u.id,u.username,u.avatar_url,u.role
+    FROM users u
+    WHERE ${testerFilter} AND (u.tech_admin=1 OR u.role IN ('Owner','Admin')
+      OR EXISTS (SELECT 1 FROM staff_modes sm WHERE sm.user_id=u.id AND sm.mode_id=?))
+    ORDER BY CASE u.role WHEN 'Owner' THEN 0 WHEN 'Admin' THEN 1 WHEN 'Senior Manager' THEN 2 WHEN 'Manager' THEN 3 ELSE 4 END,
+      u.username COLLATE NOCASE`).all(mode.id) as { id: number; username: string; avatar_url: string | null; role: string }[];
 
   const testers = assigned.length
     ? assigned
@@ -146,6 +180,8 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
       WHERE e.user_id=? AND e.mode_id=? AND e.status IN ('waiting','in_progress')`)
       .get(session.id, mode.id) as MeRow | undefined
     : undefined;
+
+  const canTake = await canTakeQueueTest(session, mode.id);
 
   const tiers = await db.prepare(`SELECT t.id,t.name,t.order_index
     FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id
@@ -176,6 +212,7 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
     permissions: {
       authenticated: Boolean(session),
       canTest: canTestQueue(session?.role),
+      canTake,
       canManage: canManageQueue(session?.role),
     },
   };

@@ -26,9 +26,11 @@ export function TierAssign({ setNotice }: { setNotice: (message: string) => void
       .then((response) => response.json())
       .then((data) => {
         if (!current) return;
-        const nextModes: Mode[] = data.modes || [];
+        const allModes: Mode[] = data.modes || [];
+        const allowed: number[] = Array.isArray(data.tester_modes) ? data.tester_modes : [];
+        const nextModes = allowed.length ? allModes.filter((mode) => allowed.includes(mode.id)) : allModes;
         setModes(nextModes);
-        setModeId((value) => value || String(nextModes[0]?.id || ''));
+        setModeId((value) => (nextModes.some((mode) => String(mode.id) === value) ? value : String(nextModes[0]?.id || '')));
       })
       .catch(() => {
         if (current) setNotice('Не удалось загрузить список режимов.');

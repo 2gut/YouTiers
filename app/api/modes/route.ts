@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db, { withTransaction, txRun } from '@/lib/server/db';
-import { requireRole, jsonError } from '@/lib/server/auth';
+import { requireRole, jsonError, getSession } from '@/lib/server/auth';
+import { testerModeIds } from '@/lib/server/queue';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const modes = await db.prepare(`SELECT m.*, COUNT(DISTINCT p.id) AS player_count,
     (SELECT COUNT(*) FROM tests x WHERE x.mode_id=m.id AND x.status='completed' AND x.created_at >= datetime('now','-30 days')) AS tests_month
     FROM modes m LEFT JOIN tier_lists l ON l.mode_id=m.id LEFT JOIN tiers t ON t.tier_list_id=l.id
     LEFT JOIN players_in_tiers p ON p.tier_id=t.id GROUP BY m.id ORDER BY m.id`).all();
-  return NextResponse.json({ modes });
+  // Testers only see the modes they were assigned to in the admin panel.
+  const allowed = await testerModeIds(await getSession(request));
+  return NextResponse.json({ modes, tester_modes: allowed });
 }
 
 export async function POST(request: NextRequest) {
