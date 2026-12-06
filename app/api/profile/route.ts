@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
       const knownPlayer = await db.prepare(`SELECT player_name,created_at FROM (
           SELECT player_name,created_at FROM players_in_tiers WHERE player_name=? COLLATE NOCASE
           UNION ALL
-          SELECT player_name,created_at FROM tests WHERE player_name=? COLLATE NOCASE
+          SELECT player_name,created_at FROM tests WHERE player_name=? COLLATE NOCASE AND status='completed'
         ) ORDER BY created_at ASC LIMIT 1`).get(requestedPlayer, requestedPlayer) as {
           player_name: string;
           created_at: string;
@@ -60,18 +60,27 @@ export async function GET(request: NextRequest) {
 
   const isOwnProfile = Boolean(session && target.id > 0 && session.id === target.id);
 
-  const ratings = await db.prepare(`SELECT DISTINCT m.slug,m.name AS mode_name,t.name AS tier_name
+  // Current tier per mode comes from players_in_tiers. Players who are not in a
+  // tier list (for example after an admin removed them) still keep the result of
+  // their latest completed test, but never both rows for the same mode.
+  const ratings = await db.prepare(`SELECT m.slug,m.name AS mode_name,t.name AS tier_name
     FROM players_in_tiers p
     JOIN tiers t ON t.id=p.tier_id
     JOIN tier_lists l ON l.id=t.tier_list_id
     JOIN modes m ON m.id=l.mode_id
     WHERE p.player_name=? COLLATE NOCASE
-    UNION
-    SELECT DISTINCT m.slug,m.name AS mode_name,t.name AS tier_name
+    UNION ALL
+    SELECT m.slug,m.name AS mode_name,t.name AS tier_name
     FROM tests x
     JOIN modes m ON m.id=x.mode_id
     JOIN tiers t ON t.id=x.result_tier_id
-    WHERE x.player_name=? COLLATE NOCASE
+    WHERE x.player_name=? COLLATE NOCASE AND x.status='completed'
+      AND x.id=(SELECT MAX(x2.id) FROM tests x2
+        WHERE x2.player_name=x.player_name COLLATE NOCASE AND x2.mode_id=x.mode_id AND x2.status='completed')
+      AND NOT EXISTS (SELECT 1 FROM players_in_tiers p2
+        JOIN tiers t2 ON t2.id=p2.tier_id
+        JOIN tier_lists l2 ON l2.id=t2.tier_list_id
+        WHERE l2.mode_id=x.mode_id AND p2.player_name=x.player_name COLLATE NOCASE)
     ORDER BY mode_name,tier_name`).all(target.username, target.username);
 
   const tests = await db.prepare(`SELECT x.id,x.created_at,m.name AS mode_name,t.name AS tier_name,u.username AS tester
@@ -79,12 +88,12 @@ export async function GET(request: NextRequest) {
     JOIN modes m ON m.id=x.mode_id
     LEFT JOIN tiers t ON t.id=x.result_tier_id
     JOIN users u ON u.id=x.tester_id
-    WHERE x.player_name=? COLLATE NOCASE
+    WHERE x.player_name=? COLLATE NOCASE AND x.status='completed'
     ORDER BY x.created_at DESC,x.id DESC LIMIT 8`).all(target.username);
 
   const counts = await db.prepare(`SELECT
-      (SELECT COUNT(*) FROM tests WHERE player_name=? COLLATE NOCASE) AS tests_played,
-      (SELECT COUNT(*) FROM tests WHERE tester_id=?) AS tests_conducted`).get(target.username, target.id) as {
+      (SELECT COUNT(*) FROM tests WHERE player_name=? COLLATE NOCASE AND status='completed') AS tests_played,
+      (SELECT COUNT(*) FROM tests WHERE tester_id=? AND status='completed') AS tests_conducted`).get(target.username, target.id) as {
         tests_played: number;
         tests_conducted: number;
       };

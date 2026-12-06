@@ -8,7 +8,7 @@ type Context = { params: { username: string } | Promise<{ username: string }> };
 export async function GET(_request: NextRequest, context: Context) {
   const { username } = await context.params;
   const row = await db.prepare(`SELECT id,username,role,tech_admin,support_role,avatar_url,created_at,
-    (SELECT COUNT(*) FROM tests t WHERE t.tester_id=users.id) AS tests_conducted
+    (SELECT COUNT(*) FROM tests t WHERE t.tester_id=users.id AND t.status='completed') AS tests_conducted
     FROM users WHERE username=? COLLATE NOCASE AND banned=0`).get(username) as
     | { id: number; username: string; role: string; tech_admin: number; support_role: string | null; avatar_url: string | null; created_at: string; tests_conducted: number }
     | undefined;

@@ -28,6 +28,6 @@ export async function POST(request: NextRequest) {
 }
 export async function GET(request: NextRequest) {
   const auth = await requireRole(request, ['Owner','Admin','Senior Manager','Manager','Tiertester']); if (auth.response) return auth.response;
-  const tests = await db.prepare(`SELECT x.id,x.player_name,x.created_at,m.name mode_name,t.name tier_name,u.username tester FROM tests x JOIN modes m ON m.id=x.mode_id LEFT JOIN tiers t ON t.id=x.result_tier_id JOIN users u ON u.id=x.tester_id ORDER BY x.created_at DESC LIMIT 100`).all();
+  const tests = await db.prepare(`SELECT x.id,x.player_name,x.created_at,m.name mode_name,t.name tier_name,u.username tester FROM tests x JOIN modes m ON m.id=x.mode_id LEFT JOIN tiers t ON t.id=x.result_tier_id JOIN users u ON u.id=x.tester_id WHERE x.status='completed' ORDER BY x.created_at DESC LIMIT 100`).all();
   return NextResponse.json({ tests });
 }

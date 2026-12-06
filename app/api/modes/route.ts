@@ -4,7 +4,7 @@ import { requireRole, jsonError } from '@/lib/server/auth';
 
 export async function GET() {
   const modes = await db.prepare(`SELECT m.*, COUNT(DISTINCT p.id) AS player_count,
-    (SELECT COUNT(*) FROM tests x WHERE x.mode_id=m.id AND x.created_at >= datetime('now','-30 days')) AS tests_month
+    (SELECT COUNT(*) FROM tests x WHERE x.mode_id=m.id AND x.status='completed' AND x.created_at >= datetime('now','-30 days')) AS tests_month
     FROM modes m LEFT JOIN tier_lists l ON l.mode_id=m.id LEFT JOIN tiers t ON t.tier_list_id=l.id
     LEFT JOIN players_in_tiers p ON p.tier_id=t.id GROUP BY m.id ORDER BY m.id`).all();
   return NextResponse.json({ modes });
@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
       for (let i = 0; i < defaultTiers.length; i++) {
         await txRun(tx, 'INSERT INTO tiers(tier_list_id,name,order_index) VALUES(?,?,?)', list.lastInsertRowid, defaultTiers[i], i);
       }
+      await txRun(tx, "INSERT OR IGNORE INTO test_queues(mode_id,status,opened_at) VALUES(?,'open',CURRENT_TIMESTAMP)", mode.lastInsertRowid);
       return mode.lastInsertRowid;
     });
     const mode = await db.prepare('SELECT * FROM modes WHERE id=?').get(id);
