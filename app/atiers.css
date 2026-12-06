@@ -971,3 +971,20 @@ body{background:var(--site-ink)}
   .tagger-fresh-value code{white-space:normal;word-break:break-all}
   .tagger-fresh-value button{width:100%}
 }
+
+/* ── Tester shift (on / off duty) ───────────────────────────────── */
+.queue-shift{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1px solid #ffffff12;border-radius:11px;background:linear-gradient(120deg,#0c121c,#080b11)}
+.queue-shift.is-on{border-color:color-mix(in srgb,var(--site-accent,#d65360) 30%,#ffffff12);background:linear-gradient(120deg,color-mix(in srgb,var(--site-accent,#d65360) 10%,#0c121c),#080b11)}
+.queue-shift-info{display:flex;align-items:center;gap:10px;min-width:0}
+.queue-shift-info div{display:grid;gap:3px;min-width:0}
+.queue-shift-info strong{font-size:12px}
+.queue-shift-info small{color:#8d97a7;font-size:10px;line-height:1.5}
+.queue-shift-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#7a8494;box-shadow:0 0 0 3px #7a849418}
+.queue-shift.is-on .queue-shift-dot{background:#47d7a1;box-shadow:0 0 8px #47d7a1,0 0 0 3px #47d7a118}
+.queue-shift-button{display:inline-flex;align-items:center;gap:7px;flex:none;padding:9px 13px;border:1px solid #ffffff1a;border-radius:7px;background:#ffffff06;color:#d3dae4;font-size:11px;font-weight:700;cursor:pointer;transition:.16s}
+.queue-shift-button:hover{border-color:#ffffff30;background:#ffffff0d;color:#fff}
+.queue-shift-button:disabled{opacity:.5;cursor:wait}
+.queue-shift-button.on{border-color:color-mix(in srgb,var(--site-accent,#d65360) 50%,transparent);background:color-mix(in srgb,var(--site-accent,#d65360) 16%,transparent);color:#ffe9eb}
+.queue-shift-button.on:hover{background:color-mix(in srgb,var(--site-accent,#d65360) 26%,transparent)}
+.queue-tester em{padding:2px 5px;border-radius:3px;background:color-mix(in srgb,var(--site-accent,#d65360) 18%,transparent);color:#f4b7bc;font-size:8px;font-style:normal;font-weight:800;text-transform:uppercase}
+@media(max-width:720px){.queue-shift{flex-direction:column;align-items:stretch}.queue-shift-button{justify-content:center}}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db, { withTransaction, txGet, txRun } from '@/lib/server/db';
 import { getSession, jsonError } from '@/lib/server/auth';
-import { canManageQueue, canTakeQueueTest, canTestQueue, queueDetail } from '@/lib/server/queue';
+import { canManageQueue, canTakeQueueTest, canTestQueue, queueDetail, testerOnShift } from '@/lib/server/queue';
 
 type Context = { params: { slug: string } | Promise<{ slug: string }> };
 
@@ -64,6 +64,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (action === 'take') {
       if (!canTestQueue(session.role)) return jsonError('Insufficient permissions', 403);
       if (!(await canTakeQueueTest(session, mode.id))) return jsonError('Ты не назначен на этот режим.', 403);
+      if (!(await testerOnShift(session.id))) return jsonError('Ты не на смене. Выйди на смену, чтобы брать игроков.', 403);
       if (queueStatus !== 'open') return jsonError('Очередь сейчас закрыта.', 400);
       const busy = await db.prepare("SELECT id FROM queue_entries WHERE tester_id=? AND status='in_progress' LIMIT 1").get(session.id);
       if (busy) return jsonError('Сначала заверши текущий тест.', 400);

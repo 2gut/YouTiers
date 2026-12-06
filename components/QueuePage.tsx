@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowRight, Clock, LogIn, Radio, Swords, Timer, Trophy, UserRound, Users, X } from 'lucide-react';
+import { ArrowRight, Clock, LogIn, Power, Radio, Swords, Timer, Trophy, UserRound, Users, X } from 'lucide-react';
 import { Footer, Header } from './Site';
 
 type QueueStatus = 'open' | 'paused' | 'closed';
-type Permissions = { authenticated: boolean; canTest: boolean; canTake?: boolean; canManage: boolean };
+type Permissions = { authenticated: boolean; canTest: boolean; canTake?: boolean; canManage: boolean; onShift?: boolean };
 
 type ModeSummary = {
   id: number;
@@ -56,7 +56,8 @@ type QueueDetail = {
   queue: { status: QueueStatus; capacity: number; opened_at: string | null; closed_at: string | null; waiting: number; in_progress: number };
   entries: QueueEntry[];
   active: ActiveTest[];
-  testers: { id: number; username: string; avatar_url: string | null; role: string }[];
+  testers: { id: number; username: string; avatar_url: string | null; role: string; is_me?: boolean }[];
+  hasAssignments?: boolean;
   tiers: string[];
   me: { status: 'waiting' | 'in_progress'; position: number | null; tester: string | null } | null;
   permissions: Permissions;
@@ -219,6 +220,27 @@ export function QueuePage() {
   const permissions = detail?.permissions || overview?.permissions;
   const me = detail?.me || null;
   const ownActive = Boolean(detail?.active.some((test) => test.is_mine));
+  const onShift = permissions?.onShift ?? true;
+
+  async function toggleShift() {
+    setBusy('shift');
+    setNotice('');
+    try {
+      const response = await fetch('/api/tester/shift', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ online: !onShift }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Не удалось изменить смену.');
+      await Promise.all([loadOverview(), selected ? loadDetail(selected) : Promise.resolve(null)]);
+      setNotice(data.online ? 'Ты вышел на смену — тебя видят игроки.' : 'Ты ушёл со смены. Тебя больше не видно в блоке тестеров.');
+    } catch (reason: any) {
+      setNotice(reason?.message || 'Не удалось изменить смену.');
+    } finally {
+      setBusy('');
+    }
+  }
 
   return (
     <>
@@ -268,6 +290,25 @@ export function QueuePage() {
             </aside>
 
             <div className="queue-main">
+              {permissions?.canTest && (
+                <section className={`queue-shift${onShift ? ' is-on' : ''}`}>
+                  <div className="queue-shift-info">
+                    <span className="queue-shift-dot" />
+                    <div>
+                      <strong>{onShift ? 'Ты на смене' : 'Ты не на смене'}</strong>
+                      <small>{onShift ? 'Тебя видят игроки, можешь брать новых из очереди.' : 'Тебя нет в блоке тестеров, новые игроки не приходят.'}</small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`queue-shift-button${onShift ? ' off' : ' on'}`}
+                    onClick={toggleShift}
+                    disabled={busy === 'shift'}
+                  >
+                    <Power size={14} /> {busy === 'shift' ? 'Меняем…' : onShift ? 'Выйти со смены' : 'Выйти на смену'}
+                  </button>
+                </section>
+              )}
               {!detail || detail.mode.slug !== selected ? (
                 <div className="queue-loading"><span className="top-loading-orb" />Загружаем режим…</div>
               ) : (
@@ -316,12 +357,15 @@ export function QueuePage() {
                               type="button"
                               className="queue-take-button"
                               onClick={() => act('take')}
-                              disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting}
+                              disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting || !onShift}
                             >
-                              <Swords size={14} /> {ownActive ? 'У тебя активный тест' : 'Взять следующего'}
+                              <Swords size={14} /> {ownActive ? 'У тебя активный тест' : !onShift ? 'Ты не на смене' : 'Взять следующего'}
                             </button>
                           ) : (
                             <span className="queue-closed-note"><X size={14} /> Ты не назначен на этот режим.</span>
+                          )}
+                          {!onShift && (
+                            <span className="queue-closed-note"><Power size={14} /> Выйди на смену, чтобы брать игроков.</span>
                           )}
                           {permissions.canManage && (
                             <>
@@ -345,11 +389,15 @@ export function QueuePage() {
                               <div className="queue-tester" key={tester.id}>
                                 <img src={avatar(tester.username, tester.avatar_url)} alt="" />
                                 <div><strong>{tester.username}</strong><small>{roleLabels[tester.role] || tester.role}</small></div>
+                                {tester.is_me && <em>ты</em>}
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <div className="queue-empty">Тестеры ещё не назначены.</div>
+                          <div className="queue-empty">
+                            <X size={17} />
+                            {detail.hasAssignments ? 'Все тестеры сейчас не на смене.' : 'Тестеры ещё не назначены.'}
+                          </div>
                         )}
                       </section>
 
@@ -366,7 +414,7 @@ export function QueuePage() {
                                   <small>{joinedLabel(entry.joined_at)} в очереди</small>
                                 </div>
                                 {entry.is_me && <em>ты</em>}
-                                {permissions?.canTake && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
+                                {permissions?.canTake && onShift && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
                                   <button type="button" onClick={() => act('take', { entryId: entry.id })} disabled={busy === 'take'}>Взять</button>
                                 )}
                               </div>

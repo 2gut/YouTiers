@@ -67,7 +67,23 @@ type ModeRow = QueueMode & {
 
 type MeRow = QueueMe & { tester: string | null };
 
-const testerFilter = "u.banned=0 AND (u.tech_admin=1 OR u.role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))";
+const testerFilter = "u.banned=0 AND COALESCE((SELECT s.online FROM tester_shifts s WHERE s.user_id=u.id),1)=1 AND (u.tech_admin=1 OR u.role IN ('Owner','Admin','Senior Manager','Manager','Tiertester'))";
+
+// Testers are "on shift" unless they explicitly went offline. Going offline
+// hides them from the tester lists and blocks new queue tests.
+export async function testerOnShift(userId: number) {
+  const row = await db.prepare('SELECT online FROM tester_shifts WHERE user_id=?').get(userId) as
+    | { online: number }
+    | undefined;
+  return !row || Boolean(row.online);
+}
+
+export async function setTesterShift(userId: number, online: boolean) {
+  await db.prepare(`INSERT INTO tester_shifts(user_id,online,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id) DO UPDATE SET online=excluded.online,updated_at=CURRENT_TIMESTAMP`).run(userId, online ? 1 : 0);
+  return online;
+}
+
 
 export async function queueOverview(session: SessionUser | null) {
   const modes = await db.prepare(`SELECT m.id,m.name,m.slug,m.image_url,m.description,
@@ -79,10 +95,9 @@ export async function queueOverview(session: SessionUser | null) {
     FROM modes m LEFT JOIN test_queues q ON q.mode_id=m.id
     ORDER BY m.id`).all() as ModeRow[];
 
-  const assigned = await db.prepare(`SELECT sm.mode_id,COUNT(DISTINCT sm.user_id) AS total
-    FROM staff_modes sm JOIN users u ON u.id=sm.user_id
-    WHERE ${testerFilter} GROUP BY sm.mode_id`).all() as { mode_id: number; total: number }[];
-  const assignedByMode = new Map(assigned.map((row) => [row.mode_id, row.total]));
+  const assignments = await db.prepare('SELECT mode_id,COUNT(*) AS total FROM staff_modes GROUP BY mode_id')
+    .all() as { mode_id: number; total: number }[];
+  const hasAssignment = new Set(assignments.map((row) => Number(row.mode_id)));
   const perMode = await db.prepare(`SELECT m.id AS mode_id,COUNT(DISTINCT u.id) AS total
     FROM modes m JOIN users u ON ${testerFilter}
       AND (u.tech_admin=1 OR u.role IN ('Owner','Admin')
@@ -91,9 +106,9 @@ export async function queueOverview(session: SessionUser | null) {
   const perModeCount = new Map(perMode.map((row) => [row.mode_id, row.total]));
   const fallback = await db.prepare(`SELECT COUNT(*) AS total FROM users u WHERE ${testerFilter}`).get() as { total: number } | undefined;
   const fallbackTotal = fallback?.total ?? 0;
-  // Mirrors queueDetail: modes without assignments list every tester.
+  // Mirrors queueDetail: modes without assignments list every tester on shift.
   const testerCount = (modeId: number) =>
-    assignedByMode.has(modeId) ? perModeCount.get(modeId) ?? 0 : fallbackTotal;
+    hasAssignment.has(Number(modeId)) ? perModeCount.get(modeId) ?? 0 : fallbackTotal;
 
   const me = session
     ? await db.prepare(`SELECT e.id,e.mode_id,m.slug AS mode_slug,e.status,
@@ -127,6 +142,7 @@ export async function queueOverview(session: SessionUser | null) {
       authenticated: Boolean(session),
       canTest: canTestQueue(session?.role),
       canManage: canManageQueue(session?.role),
+      onShift: session && canTestQueue(session.role) ? await testerOnShift(session.id) : false,
     },
   };
 }
@@ -164,7 +180,8 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
   const modeAssigned = await db.prepare('SELECT COUNT(*) AS total FROM staff_modes WHERE mode_id=?').get(mode.id) as
     | { total: number }
     | undefined;
-  const testers = modeAssigned?.total
+  const assignedTotal = modeAssigned?.total ?? 0;
+  const testers = assignedTotal
     ? await db.prepare(`SELECT DISTINCT u.id,u.username,u.avatar_url,u.role
         FROM users u
         WHERE ${testerFilter} AND (u.tech_admin=1 OR u.role IN ('Owner','Admin')
@@ -212,7 +229,13 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
       is_me: Boolean(session && session.id === entry.user_id),
       is_mine: Boolean(session && session.id === entry.tester_id),
     })),
-    testers,
+    testers: testers.map((tester) => ({
+      ...tester,
+      is_me: Boolean(session && session.id === tester.id),
+    })),
+    // True when the mode has assigned testers, so the UI can tell "nobody
+    // assigned" from "everyone is off shift".
+    hasAssignments: assignedTotal > 0,
     tiers: tiers.map((tier) => tier.name),
     me: me ?? null,
     permissions: {
@@ -220,6 +243,7 @@ export async function queueDetail(slug: string, session: SessionUser | null) {
       canTest: canTestQueue(session?.role),
       canTake,
       canManage: canManageQueue(session?.role),
+      onShift: session && canTestQueue(session.role) ? await testerOnShift(session.id) : false,
     },
   };
 }
