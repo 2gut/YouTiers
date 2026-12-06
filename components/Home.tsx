@@ -31,7 +31,7 @@ type MenuItem = { icon: any; title: string; description: string; href: string; e
 const menuGroups: { title: string; items: MenuItem[] }[] = [
   {title:'РЕЙТИНГИ',items:[{icon:Trophy,title:'Рейтинг',description:'Общий тир-лист',href:'/tiers/mace'},{icon:TrendingUp,title:'Общий топ',description:'Топ-100 игроков по очкам',href:'/top'},{icon:Sparkles,title:'Кейсы',description:'Карточки игроков и стаффа',href:'/cases'}]},
   {title:'ТЕСТИРОВАНИЕ',items:[{icon:Users,title:'Очереди',description:'Запись на тест',href:'#how-to'},{icon:TrendingUp,title:'Результаты',description:'Последние тесты',href:'/profile'},{icon:LayoutGrid,title:'Как начать',description:'Гайд по тестам',href:'/how-to-test'}]},
-  {title:'ПРОЕКТ',items:[{icon:Swords,title:'Турниры',description:'Сетки и матчи',href:'/tournaments'},{icon:BookOpen,title:'Вики',description:'Гайды по режимам',href:'/how-to-test'},{icon:Terminal,title:'Документация',description:'TierTagger API',href:'https://modrinth.com/mod/atiers-tagger',external:true},{icon:Shield,title:'Команда',description:'Стафф YouTiers',href:'/staff'},{icon:Shield,title:'Правила',description:'Пункты и наказания',href:'/rules'}]},
+  {title:'ПРОЕКТ',items:[{icon:Swords,title:'Турниры',description:'Сетки и матчи',href:'/tournaments'},{icon:BookOpen,title:'Вики',description:'Гайды по режимам',href:'/how-to-test'},{icon:Terminal,title:'Документация',description:'TierTagger API',href:'/tagger'},{icon:Shield,title:'Команда',description:'Стафф YouTiers',href:'/staff'},{icon:Shield,title:'Правила',description:'Пункты и наказания',href:'/rules'}]},
 ]
 
 export default function Home(){

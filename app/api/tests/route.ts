@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import db, { withTransaction, txGet, txRun } from '@/lib/server/db';
+import db from '@/lib/server/db';
 import { requireRole, jsonError } from '@/lib/server/auth';
 import { canTakeQueueTest } from '@/lib/server/queue';
+import { assignTier } from '@/lib/server/tierAssignment';
 export async function POST(request: NextRequest) {
   const auth = await requireRole(request, ['Owner','Admin','Senior Manager','Manager','Tiertester']); if (auth.response) return auth.response;
   try {
@@ -11,19 +12,7 @@ export async function POST(request: NextRequest) {
     if (!player || player.length > 32 || !mode) return jsonError('Valid player name and mode are required.');
     if (body.tier_id && !tier) return jsonError('Tier does not belong to the selected mode.');
     if (!(await canTakeQueueTest(auth.user!, mode.id))) return jsonError('Ты не назначен на этот режим.', 403);
-    const id = await withTransaction(async (tx) => {
-      const result = await txRun(tx, "INSERT INTO tests(mode_id,player_name,tester_id,result_tier_id,notes) VALUES(?,?,?,?,'')", mode.id, player, auth.user!.id, tier?.id ?? null);
-      if (tier) {
-        // A player can only be in one tier per mode. Re-testing moves them.
-        await txRun(tx, `DELETE FROM players_in_tiers WHERE player_name=? COLLATE NOCASE AND tier_id IN (
-          SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id=?)`, player, mode.id);
-        const maxRow = await txGet<{ n: number }>(tx, 'SELECT COALESCE(MAX(position),-1)+1 n FROM players_in_tiers WHERE tier_id=?', tier.id);
-        const max = maxRow?.n ?? 0;
-        await txRun(tx, "INSERT INTO players_in_tiers(tier_id,player_name,position,status) VALUES(?,?,?,'active')", tier.id, player, max);
-        await txRun(tx, 'UPDATE tier_lists SET updated_at=CURRENT_TIMESTAMP WHERE mode_id=?', mode.id);
-      }
-      return result.lastInsertRowid;
-    });
+    const id = await assignTier({ modeId: mode.id, playerName: player, tierId: tier?.id ?? null, testerId: auth.user!.id });
     const test = await db.prepare(`SELECT tests.*,m.name mode_name,t.name tier_name,u.username tester FROM tests JOIN modes m ON m.id=tests.mode_id LEFT JOIN tiers t ON t.id=tests.result_tier_id JOIN users u ON u.id=tests.tester_id WHERE tests.id=?`).get(id);
     return NextResponse.json({ test }, { status: 201 });
   } catch { return jsonError('Could not create test.'); }

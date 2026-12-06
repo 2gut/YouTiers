@@ -139,6 +139,18 @@ CREATE TABLE IF NOT EXISTS queue_entries (
 );
 CREATE INDEX IF NOT EXISTS queue_entries_mode_status ON queue_entries(mode_id,status,id);
 CREATE UNIQUE INDEX IF NOT EXISTS queue_entries_active_unique ON queue_entries(mode_id,user_id) WHERE status IN ('waiting','in_progress');
+CREATE TABLE IF NOT EXISTS api_keys (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL DEFAULT 'TierTagger',
+ prefix TEXT NOT NULL,
+ key_hash TEXT NOT NULL UNIQUE,
+ scope TEXT NOT NULL DEFAULT 'read' CHECK(scope IN ('read','write')),
+ last_used_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_id,created_at);
 `);
 
   // Add the profile background column to databases created by older versions.
