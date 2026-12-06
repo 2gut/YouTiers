@@ -67,6 +67,8 @@ export function Admin(){
   const [notice,setNotice]=useState('')
   const [maintenance,setMaintenance]=useState(false)
   const [maintenanceSaving,setMaintenanceSaving]=useState(false)
+  const [deleteNick,setDeleteNick]=useState('')
+  const [deletingAccount,setDeletingAccount]=useState(false)
   const roleLabels:Record<string,string>={User:'Игрок',Tiertester:'Тиртестер',Manager:'Менеджер','Senior Manager':'Старший менеджер',Admin:'Администратор','Tech Admin':'Тех Админ',Moderator:'Модератор Сети',Helper:'Хелпер Сети',Owner:'Владелец'}
   const canSeeUsers=['Owner','Admin','Senior Manager','Tech Admin'].includes(user?.role)
   const canManageStaff=['Owner','Admin','Tech Admin'].includes(user?.role)
@@ -113,8 +115,25 @@ export function Admin(){
       setNotice(`Выданные фоны игрока ${target.username} отозваны.`)
     }else setNotice(d.error||'Не удалось отозвать фоны.')
   }
-  async function saveMaintenance(next:boolean){
-    setMaintenanceSaving(true)
+  async function deleteAccount(){
+    const nick=deleteNick.trim()
+    if(!nick||deletingAccount)return
+    if(!window.confirm(`Удалить аккаунт «${nick}» навсегда? Ник и email станут свободны, кейсы и фон пропадут. Тесты останутся как «Удалённый аккаунт».`))return
+    setDeletingAccount(true)
+    try{
+      const r=await fetch(`/api/admin/users?username=${encodeURIComponent(nick)}`,{method:'DELETE'})
+      const d=await r.json().catch(()=>({}))
+      if(!r.ok)throw new Error(d.error||'Не удалось удалить аккаунт.')
+      setNotice(`Аккаунт «${nick}» удалён. Ник снова свободен.`)
+      setDeleteNick('')
+      await load()
+    }catch(reason:any){
+      setNotice(reason?.message||'Не удалось удалить аккаунт.')
+    }finally{
+      setDeletingAccount(false)
+    }
+  }
+  async function saveMaintenance(next:boolean){    setMaintenanceSaving(true)
     try{
       const r=await fetch('/api/site-settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({maintenance_banner:next?'1':'0'})})
       const d=await r.json().catch(()=>({}))
@@ -166,6 +185,16 @@ export function Admin(){
         <div><div className="eyebrow">ДОСТУПЫ</div><h2>ПОЛЬЗОВАТЕЛИ</h2><p>Роли выдаются владельцем сети или тех-админом. Старший менеджер может повысить игрока до менеджера.</p></div>
         <UserRound size={22}/>
       </div>
+      {canAssignRoles&&<form className="admin-account-delete" onSubmit={e=>{e.preventDefault();deleteAccount()}}>
+        <div>
+          <div className="eyebrow">УДАЛЕНИЕ АККАУНТА</div>
+          <p>Полностью удаляет аккаунт по нику: ник и email освобождаются, кейсы, фон и привязки к режимам стираются. Проведённые тесты останутся как «Удалённый аккаунт».</p>
+        </div>
+        <div className="admin-account-delete-controls">
+          <input value={deleteNick} onChange={e=>setDeleteNick(e.target.value)} placeholder="Ник аккаунта" aria-label="Ник аккаунта для удаления"/>
+          <button type="submit" className="admin-delete-account" disabled={deletingAccount||!deleteNick.trim()}>{deletingAccount?'Удаляем…':'Удалить аккаунт'}</button>
+        </div>
+      </form>}
       <div className="admin-users-table-wrap">
         <table className="admin-users-table">
           <thead><tr><th>ПОЛЬЗОВАТЕЛЬ</th><th>EMAIL</th><th>РОЛЬ</th><th>ИЗМЕНИТЬ РОЛЬ</th><th>ФОН ПРОФИЛЯ</th></tr></thead>
