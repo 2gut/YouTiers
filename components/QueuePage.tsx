@@ -72,6 +72,15 @@ const roleLabels: Record<string, string> = {
   Tiertester: 'Тиртестер',
 };
 
+// Slugs that exist in the DB but use another icon file on the site.
+const iconAliases: Record<string, string> = { crystal: 'sword', nethpot: 'npot' };
+const iconSlugs = new Set(['mace', 'spear-mace', 'sword', 'axe', 'uhc', 'smp', 'npot', 'op', 'suhc', 'vanilla', 'creeper', 'dsmp']);
+
+function modeIcon(slug: string) {
+  const key = iconAliases[slug] || slug;
+  return `/images/pvp-icons/${iconSlugs.has(key) ? key : 'trophy'}.png`;
+}
+
 function avatar(name: string, url: string | null, size = 48) {
   return url || `https://mc-heads.net/avatar/${encodeURIComponent(name || 'Steve')}/${size}`;
 }
@@ -247,7 +256,7 @@ export function QueuePage() {
                     className={`queue-mode${selected === mode.slug ? ' active' : ''}`}
                     onClick={() => selectMode(mode.slug)}
                   >
-                    <img src={`/images/pvp-icons/${mode.slug}.png`} alt="" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/images/pvp-icons/trophy.png'; }} />
+                    <img src={modeIcon(mode.slug)} alt="" />
                     <span>
                       <strong>{mode.name}</strong>
                       <small>{mode.waiting}/{mode.capacity} в очереди</small>
@@ -266,7 +275,7 @@ export function QueuePage() {
                   <section className="queue-panel queue-mode-panel">
                     <div className="queue-mode-head">
                       <div className="queue-mode-title">
-                        <img src={`/images/pvp-icons/${detail.mode.slug}.png`} alt="" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/images/pvp-icons/trophy.png'; }} />
+                        <img src={modeIcon(detail.mode.slug)} alt="" />
                         <div>
                           <div className="eyebrow">ТИР-ТЕСТ</div>
                           <h2>{detail.mode.name}</h2>
