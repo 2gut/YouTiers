@@ -7,7 +7,7 @@ import { ArrowRight, Clock, LogIn, Power, Radio, Swords, Timer, Trophy, UserRoun
 import { Footer, Header } from './Site';
 
 type QueueStatus = 'open' | 'paused' | 'closed';
-type Permissions = { authenticated: boolean; canTest: boolean; canTake?: boolean; canManage: boolean; onShift?: boolean };
+type Permissions = { authenticated: boolean; canTest: boolean; canTake?: boolean; canManage: boolean; inQueue?: boolean; onShift?: boolean };
 
 type ModeSummary = {
   id: number;
@@ -20,6 +20,7 @@ type ModeSummary = {
   waiting: number;
   in_progress: number;
   testers: number;
+  joined?: boolean;
   tests_month: number;
   me: { status: 'waiting' | 'in_progress'; position: number | null; tester: string | null } | null;
 };
@@ -57,7 +58,6 @@ type QueueDetail = {
   entries: QueueEntry[];
   active: ActiveTest[];
   testers: { id: number; username: string; avatar_url: string | null; role: string; is_me?: boolean }[];
-  hasAssignments?: boolean;
   tiers: string[];
   me: { status: 'waiting' | 'in_progress'; position: number | null; tester: string | null } | null;
   permissions: Permissions;
@@ -84,6 +84,15 @@ function modeIcon(slug: string) {
 
 function avatar(name: string, url: string | null, size = 48) {
   return url || `https://mc-heads.net/avatar/${encodeURIComponent(name || 'Steve')}/${size}`;
+}
+
+// Russian plural for "тестер": 1 тестер, 2 тестера, 5 тестеров.
+function testerCountLabel(total: number) {
+  const mod10 = total % 10;
+  const mod100 = total % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${total} тестер`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${total} тестера`;
+  return `${total} тестеров`;
 }
 
 function joinedLabel(value: string) {
@@ -198,6 +207,8 @@ export function QueuePage() {
         setCancelId(null);
       }
       if (action === 'take') setNotice('Тест начат. Проведи матч и выбери тир.');
+      if (action === 'tester_join') setNotice('Ты встал в очередь тестеров. Тебя видят игроки этого режима.');
+      if (action === 'tester_leave') setNotice('Ты вышел из очереди тестеров. Новые игроки этого режима к тебе не придут.');
       if (action === 'open') setNotice('Очередь открыта.');
       if (action === 'pause') setNotice('Очередь поставлена на паузу.');
       if (action === 'close') setNotice('Очередь закрыта.');
@@ -220,27 +231,11 @@ export function QueuePage() {
   const permissions = detail?.permissions || overview?.permissions;
   const me = detail?.me || null;
   const ownActive = Boolean(detail?.active.some((test) => test.is_mine));
-  const onShift = permissions?.onShift ?? true;
-
-  async function toggleShift() {
-    setBusy('shift');
-    setNotice('');
-    try {
-      const response = await fetch('/api/tester/shift', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ online: !onShift }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Не удалось изменить смену.');
-      await Promise.all([loadOverview(), selected ? loadDetail(selected) : Promise.resolve(null)]);
-      setNotice(data.online ? 'Ты вышел на смену — тебя видят игроки.' : 'Ты ушёл со смены. Тебя больше не видно в блоке тестеров.');
-    } catch (reason: any) {
-      setNotice(reason?.message || 'Не удалось изменить смену.');
-    } finally {
-      setBusy('');
-    }
-  }
+  // A tester is on shift only while standing in at least one mode tester queue.
+  const inQueue = Boolean(permissions?.inQueue);
+  const onShift = Boolean(permissions?.onShift);
+  const shiftModes = (overview?.modes || []).filter((mode) => mode.joined);
+  const shiftLabel = shiftModes.length === 1 ? '1 очередь' : `${shiftModes.length} очереди`;
 
   return (
     <>
@@ -281,8 +276,9 @@ export function QueuePage() {
                     <img src={modeIcon(mode.slug)} alt="" />
                     <span>
                       <strong>{mode.name}</strong>
-                      <small>{mode.waiting}/{mode.capacity} в очереди</small>
+                      <small>{mode.waiting}/{mode.capacity} в очереди · {testerCountLabel(mode.testers)}</small>
                     </span>
+                    {mode.joined && <em className="queue-mode-me">ты</em>}
                     <i className={`queue-status-dot ${mode.status}`} title={statusLabels[mode.status]} />
                   </button>
                 ))}
@@ -290,29 +286,39 @@ export function QueuePage() {
             </aside>
 
             <div className="queue-main">
-              {permissions?.canTest && (
-                <section className={`queue-shift${onShift ? ' is-on' : ''}`}>
-                  <div className="queue-shift-info">
-                    <span className="queue-shift-dot" />
-                    <div>
-                      <strong>{onShift ? 'Ты на смене' : 'Ты не на смене'}</strong>
-                      <small>{onShift ? 'Тебя видят игроки, можешь брать новых из очереди.' : 'Тебя нет в блоке тестеров, новые игроки не приходят.'}</small>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`queue-shift-button${onShift ? ' off' : ' on'}`}
-                    onClick={toggleShift}
-                    disabled={busy === 'shift'}
-                  >
-                    <Power size={14} /> {busy === 'shift' ? 'Меняем…' : onShift ? 'Выйти со смены' : 'Выйти на смену'}
-                  </button>
-                </section>
-              )}
               {!detail || detail.mode.slug !== selected ? (
                 <div className="queue-loading"><span className="top-loading-orb" />Загружаем режим…</div>
               ) : (
                 <>
+                  {permissions?.canTest && (
+                    <section className={`queue-shift${inQueue ? ' is-on' : ''}`}>
+                      <div className="queue-shift-info">
+                        <span className="queue-shift-dot" />
+                        <div>
+                          <strong>{inQueue ? 'Ты в очереди тестеров' : onShift ? 'Ты на смене в другом режиме' : 'Ты не в очереди тестеров'}</strong>
+                          <small>
+                            {inQueue
+                              ? `Тебя видят игроки этого режима. Ты на смене, пока стоишь хотя бы в одной очереди тестеров (сейчас: ${shiftLabel}).`
+                              : !permissions.canTake
+                                ? 'Ты не назначен на этот режим, поэтому не можешь встать в его очередь тестеров.'
+                                : onShift
+                                  ? `Ты на смене (${shiftLabel}), но в этом режиме игроки тебя не видят. Встань в очередь тестеров, чтобы брать игроков здесь.`
+                                  : 'Встань в очередь тестеров, чтобы брать игроков этого режима. По умолчанию никто не на смене.'}
+                          </small>
+                        </div>
+                      </div>
+                      {permissions.canTake && (
+                        <button
+                          type="button"
+                          className={`queue-shift-button${inQueue ? ' off' : ' on'}`}
+                          onClick={() => act(inQueue ? 'tester_leave' : 'tester_join')}
+                          disabled={busy === 'tester_join' || busy === 'tester_leave'}
+                        >
+                          <Power size={14} /> {busy === 'tester_join' || busy === 'tester_leave' ? 'Меняем…' : inQueue ? 'Выйти из очереди тестеров' : 'Встать в очередь тестеров'}
+                        </button>
+                      )}
+                    </section>
+                  )}
                   <section className="queue-panel queue-mode-panel">
                     <div className="queue-mode-head">
                       <div className="queue-mode-title">
@@ -357,15 +363,15 @@ export function QueuePage() {
                               type="button"
                               className="queue-take-button"
                               onClick={() => act('take')}
-                              disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting || !onShift}
+                              disabled={busy === 'take' || detail.queue.status !== 'open' || ownActive || !detail.queue.waiting || !inQueue}
                             >
-                              <Swords size={14} /> {ownActive ? 'У тебя активный тест' : !onShift ? 'Ты не на смене' : 'Взять следующего'}
+                              <Swords size={14} /> {ownActive ? 'У тебя активный тест' : !inQueue ? 'Встань в очередь тестеров' : 'Взять следующего'}
                             </button>
                           ) : (
                             <span className="queue-closed-note"><X size={14} /> Ты не назначен на этот режим.</span>
                           )}
-                          {!onShift && (
-                            <span className="queue-closed-note"><Power size={14} /> Выйди на смену, чтобы брать игроков.</span>
+                          {permissions.canTake && !inQueue && (
+                            <span className="queue-closed-note"><Power size={14} /> Встань в очередь тестеров, чтобы брать игроков.</span>
                           )}
                           {permissions.canManage && (
                             <>
@@ -396,7 +402,7 @@ export function QueuePage() {
                         ) : (
                           <div className="queue-empty">
                             <X size={17} />
-                            {detail.hasAssignments ? 'Все тестеры сейчас не на смене.' : 'Тестеры ещё не назначены.'}
+                            Тестеры не встали в очередь этого режима.
                           </div>
                         )}
                       </section>
@@ -414,7 +420,7 @@ export function QueuePage() {
                                   <small>{joinedLabel(entry.joined_at)} в очереди</small>
                                 </div>
                                 {entry.is_me && <em>ты</em>}
-                                {permissions?.canTake && onShift && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
+                                {permissions?.canTake && inQueue && detail.queue.status === 'open' && !ownActive && !entry.is_me && (
                                   <button type="button" onClick={() => act('take', { entryId: entry.id })} disabled={busy === 'take'}>Взять</button>
                                 )}
                               </div>

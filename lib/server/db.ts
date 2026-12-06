@@ -139,11 +139,16 @@ CREATE TABLE IF NOT EXISTS queue_entries (
 );
 CREATE INDEX IF NOT EXISTS queue_entries_mode_status ON queue_entries(mode_id,status,id);
 CREATE UNIQUE INDEX IF NOT EXISTS queue_entries_active_unique ON queue_entries(mode_id,user_id) WHERE status IN ('waiting','in_progress');
-CREATE TABLE IF NOT EXISTS tester_shifts (
- user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
- online INTEGER NOT NULL DEFAULT 1,
- updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE IF NOT EXISTS tester_queues (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ mode_id INTEGER NOT NULL REFERENCES modes(id) ON DELETE CASCADE,
+ joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,mode_id)
 );
+CREATE INDEX IF NOT EXISTS tester_queues_mode ON tester_queues(mode_id);
+-- Legacy from the first shift implementation (a single global online flag).
+-- Tester presence is now per mode via tester_queues.
+DROP TABLE IF EXISTS tester_shifts;
 CREATE TABLE IF NOT EXISTS api_keys (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
