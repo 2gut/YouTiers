@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { requireApiKey } from '@/lib/server/apiKeys';
-import { canTestQueue, testerModeIds } from '@/lib/server/queue';
+import { testerModeIds } from '@/lib/server/queue';
+import { isOwnerOrTechAdmin } from '@/lib/server/staff';
 
 export const runtime = 'nodejs';
 
@@ -40,14 +41,14 @@ export async function GET(request: NextRequest) {
       },
       capabilities: {
         read: true,
-        write: auth.key!.scope === 'write' && canTestQueue(auth.user!.role),
+        write: auth.key!.scope === 'write' && isOwnerOrTechAdmin(auth.user!.role),
       },
       modes: allowed,
       endpoints: [
         { method: 'GET', path: '/api/tagger', description: 'Проверка ключа и список доступных режимов.' },
         { method: 'GET', path: '/api/tagger/tiers', description: 'Тир-листы всех режимов или одного (?mode=sword).' },
         { method: 'GET', path: '/api/tagger/profile?player=Nick', description: 'Тиры, очки и место игрока в общем топе.' },
-        { method: 'POST', path: '/api/tagger/tests', description: 'Завершить тест и выдать тир (ключ с доступом write).' },
+        { method: 'POST', path: '/api/tagger/tests', description: 'Завершить тест и выдать тир. Только владелец сети или тех-админ, ключ с доступом write.' },
       ],
     },
     { headers: { 'Cache-Control': 'no-store' } },

@@ -31,6 +31,12 @@ export function isSupportRole(value: unknown): value is SupportRole {
   return typeof value === 'string' && (supportRoles as readonly string[]).includes(value);
 }
 
+// Tier-granting through the public TierTagger API is reserved for the two
+// accounts that own the network and its infrastructure.
+export function isOwnerOrTechAdmin(role: string) {
+  return role === 'Owner' || role === 'Tech Admin';
+}
+
 export function effectiveStaffRole(role: string, techAdmin?: number | boolean | null, supportRole?: string | null) {
   if (techAdmin) return 'Tech Admin';
   if (isSupportRole(supportRole)) return supportRole;

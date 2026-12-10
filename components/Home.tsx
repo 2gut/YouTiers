@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, ExternalLink, Globe2, LayoutGrid, Menu, MessageCircle, Moon, Search, Shield, Sparkles, Swords, Sun, Terminal, TrendingUp, Trophy, Users, X } from 'lucide-react'
 import { modes } from '@/lib/data'
 
-type SiteSettings = { total_players: string; total_tests: string; total_modes: string; current_mode_players: string; current_mode_tests: string; maintenance_banner: string }
+type SiteSettings = { total_players: string; total_tests: string; total_modes: string; current_mode_players: string; current_mode_tests: string; maintenance_banner: string; site_lockdown: string }
 const themeColors = [
   { name: 'Фиолетовый', value: '#8170df' }, { name: 'Синий', value: '#4388e8' },
   { name: 'Голубой', value: '#079bd3' }, { name: 'Бирюзовый', value: '#079eae' },
@@ -44,14 +44,15 @@ export default function Home(){
   const [themeReady,setThemeReady]=useState(false)
   const [paletteOpen,setPaletteOpen]=useState(false)
   const [canAdmin,setCanAdmin]=useState(false)
+  const [canManageLockdown,setCanManageLockdown]=useState(false)
   const [sessionUser,setSessionUser]=useState<{username:string;role:string}|null>(null)
   const [siteModes,setSiteModes]=useState(modes)
-  const [settings,setSettings]=useState<SiteSettings>({total_players:'0',total_tests:'0',total_modes:'0',current_mode_players:'0',current_mode_tests:'0',maintenance_banner:'0'})
+  const [settings,setSettings]=useState<SiteSettings>({total_players:'0',total_tests:'0',total_modes:'0',current_mode_players:'0',current_mode_tests:'0',maintenance_banner:'0',site_lockdown:'0'})
   const featured=siteModes[active % siteModes.length]
   const selected=pvpModes.findIndex(x=>x.slug===featured.slug)
   const featuredAccent=pvpModes[selected]?.accent||accent
   const choose=(index:number)=>setActive((index+modes.length)%modes.length)
-  useEffect(()=>{fetch('/api/site-settings').then(r=>r.json()).then(d=>{if(d.settings)setSettings(d.settings)}).catch(()=>{});fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>r.json()).then(d=>{const user=d.user||null;setSessionUser(user);setCanAdmin(['Tiertester','Manager','Senior Manager','Admin','Tech Admin','Owner'].includes(user?.role))}).catch(()=>{setSessionUser(null);setCanAdmin(false)});fetch('/api/modes').then(r=>r.json()).then(d=>{if(d.modes?.length)setSiteModes(modes.map(mode=>{const saved=d.modes.find((item:any)=>item.slug===mode.slug);return saved?{...mode,name:saved.name,image:saved.image_url||mode.image,desc:saved.description||mode.desc}:mode}))}).catch(()=>{})},[])
+  useEffect(()=>{fetch('/api/site-settings').then(r=>r.json()).then(d=>{if(d.settings)setSettings(d.settings)}).catch(()=>{});fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'}).then(r=>r.json()).then(d=>{const user=d.user||null;setSessionUser(user);setCanAdmin(['Tiertester','Manager','Senior Manager','Admin','Tech Admin','Owner'].includes(user?.role));setCanManageLockdown(['Owner','Tech Admin'].includes(user?.role))}).catch(()=>{setSessionUser(null);setCanAdmin(false);setCanManageLockdown(false)});fetch('/api/modes').then(r=>r.json()).then(d=>{if(d.modes?.length)setSiteModes(modes.map(mode=>{const saved=d.modes.find((item:any)=>item.slug===mode.slug);return saved?{...mode,name:saved.name,image:saved.image_url||mode.image,desc:saved.description||mode.desc}:mode}))}).catch(()=>{})},[])
   useEffect(()=>{try{const savedTheme=localStorage.getItem('youtiers-theme');const savedAccent=localStorage.getItem('youtiers-accent-v2');if(savedTheme==='light'||savedTheme==='dark')setDark(savedTheme==='dark');if(themeColors.some(color=>color.value===savedAccent))setAccent(savedAccent!)}catch{}finally{setThemeReady(true)}},[])
   useEffect(()=>{if(!themeReady)return;try{localStorage.setItem('youtiers-theme',dark?'dark':'light');localStorage.setItem('youtiers-accent-v2',accent)}catch{}},[dark,accent,themeReady])
   useEffect(()=>{const sections=Array.from(document.querySelectorAll<HTMLElement>('.modes-section,.how-section,.directory-section'));if(!sections.length||!('IntersectionObserver'in window))return;sections.forEach(section=>{section.classList.add('scroll-reveal-ready');if(section.classList.contains('directory-section'))section.classList.add('directory-reveal-ready')});const observer=new IntersectionObserver(entries=>entries.forEach(entry=>entry.target.classList.toggle('is-visible',entry.isIntersecting)),{threshold:.12,rootMargin:'0px 0px -7% 0px'});sections.forEach(section=>observer.observe(section));return()=>observer.disconnect()},[])
@@ -59,6 +60,7 @@ export default function Home(){
   useEffect(()=>{if(!menu)return;const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape')setMenu(false)};window.addEventListener('keydown',onKeyDown);return()=>{document.body.style.overflow=oldOverflow;window.removeEventListener('keydown',onKeyDown)}},[menu])
   async function copyIp(){try{await navigator.clipboard.writeText('astrummc.net');setCopied(true);window.setTimeout(()=>setCopied(false),1600)}catch{}}
   return <div className={`tiers-site ${dark?'':'light-theme'}`} style={{'--site-accent':accent} as React.CSSProperties}>
+    {settings.site_lockdown==='1'&&canManageLockdown&&<div className="maintenance-banner" role="status"><span className="maintenance-banner-dot"/>Сайт закрыт для посетителей. Доступ есть только у владельца сети и тех-админа.<button type="button" className="maintenance-banner-action" onClick={async()=>{await fetch('/api/site-settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({site_lockdown:'0'})});window.location.reload()}}>Открыть сайт</button></div>}
     {settings.maintenance_banner==='1'&&<div className="maintenance-banner" role="status"><span className="maintenance-banner-dot"/>Ведутся технические работы, сайт может лагать</div>}
     <header className="at-header"><div className="at-header-inner">
       <Link href="/" className="at-logo" aria-label="YouTiers — главная"><span className="at-logo-mark">⚔</span><span>You<span>TIERS</span></span></Link>

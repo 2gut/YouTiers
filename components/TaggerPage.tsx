@@ -48,7 +48,7 @@ const endpoints = [
     method: 'POST',
     path: '/api/tagger/tests',
     title: 'Выдать тир',
-    description: 'Завершает тест и переносит игрока в выбранный тир. Нужен ключ с доступом «Запись».',
+    description: 'Завершает тест и переносит игрока в выбранный тир. Доступно только владельцу сети и тех-админу, нужен ключ с доступом «Запись».',
   },
 ];
 
@@ -203,7 +203,7 @@ export function TaggerPage() {
                 {busy === 'create' ? 'Создаём…' : 'Создать ключ'}
               </button>
             </form>
-            {!canWrite && <p className="tagger-hint">Доступ «Запись» доступен только тиртестерам и администраторам.</p>}
+            {!canWrite && <p className="tagger-hint">Доступ «Запись» для выдачи тиров доступен только владельцу сети и тех-админу.</p>}
 
             {freshKey && (
               <div className="tagger-fresh">
@@ -234,7 +234,7 @@ export function TaggerPage() {
                       </div>
                     </div>
                     <div className="tagger-key-meta">
-                      <span className={`tagger-scope ${key.scope}`}>{key.scope === 'write' ? 'Чтение + запись' : 'Чтение'}</span>
+                      <span className={`tagger-scope ${key.scope}`}>{key.scope === 'write' ? canWrite ? 'Чтение + запись' : 'Выдача тиров отключена' : 'Чтение'}</span>
                       <span>Создан: {formatDate(key.created_at)}</span>
                       <span>Использован: {formatDate(key.last_used_at)}</span>
                     </div>
@@ -318,7 +318,7 @@ export function TaggerPage() {
 
             <div className="tagger-notes">
               <div><Lock size={15} /><span>Ключ хранится только в виде хеша. Если он попал в чужие руки — отзови его и создай новый.</span></div>
-              <div><ShieldCheck size={15} /><span>Ключ с доступом «Запись» работает только на режимах, назначенных тебе в панели.</span></div>
+              <div><ShieldCheck size={15} /><span>Ключ с доступом «Запись» и выдачей тиров может создать только владелец сети или тех-админ.</span></div>
             </div>
           </section>
     </main>

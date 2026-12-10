@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, jsonError } from '@/lib/server/auth';
-import { canTestQueue } from '@/lib/server/queue';
+import { isOwnerOrTechAdmin } from '@/lib/server/staff';
 import { createApiKey, isApiKeyScope, listApiKeys } from '@/lib/server/apiKeys';
 
 export const runtime = 'nodejs';
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (!user) return jsonError('Authentication required', 401);
   const keys = await listApiKeys(user.id);
   return NextResponse.json(
-    { keys, canWrite: canTestQueue(user.role) },
+    { keys, canWrite: isOwnerOrTechAdmin(user.role) },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 }
@@ -23,8 +23,8 @@ export async function POST(request: NextRequest) {
     const name = String(body.name ?? 'TierTagger').trim().slice(0, 40) || 'TierTagger';
     const scope = body.scope ?? 'read';
     if (!isApiKeyScope(scope)) return jsonError('Неизвестный уровень доступа ключа.');
-    if (scope === 'write' && !canTestQueue(user.role)) {
-      return jsonError('Ключ с правом записи могут создать только тестеры и администраторы.', 403);
+    if (scope === 'write' && !isOwnerOrTechAdmin(user.role)) {
+      return jsonError('Ключ с правом выдачи тиров может создать только владелец сети или тех-админ.', 403);
     }
     const active = await listApiKeys(user.id);
     if (active.filter((key) => !key.revoked_at).length >= 10) {

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { requireApiKey } from '@/lib/server/apiKeys';
-import { canTakeQueueTest, canTestQueue } from '@/lib/server/queue';
+import { canTakeQueueTest } from '@/lib/server/queue';
+import { isOwnerOrTechAdmin } from '@/lib/server/staff';
 import { assignTier } from '@/lib/server/tierAssignment';
 
 export const runtime = 'nodejs';
@@ -12,8 +13,11 @@ type TierRow = { id: number; name: string };
 export async function POST(request: NextRequest) {
   const auth = await requireApiKey(request, 'write');
   if (auth.response) return auth.response;
-  if (!canTestQueue(auth.user!.role)) {
-    return NextResponse.json({ error: 'Этот аккаунт не может проводить тир-тесты.' }, { status: 403 });
+  if (!isOwnerOrTechAdmin(auth.user!.role)) {
+    return NextResponse.json(
+      { error: 'Выдавать тиры через API может только владелец сети или тех-админ.' },
+      { status: 403 },
+    );
   }
 
   try {

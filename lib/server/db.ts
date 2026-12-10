@@ -1,4 +1,3 @@
-import { createClient as createNodeClient } from '@libsql/client';
 import { createClient as createWebClient, type Client, type InValue, type Transaction } from '@libsql/client/web';
 import bcrypt from 'bcryptjs';
 import { modes as siteModes } from '@/lib/data';
@@ -6,14 +5,19 @@ import { modes as siteModes } from '@/lib/data';
 let client: Client | null = null;
 let initPromise: Promise<void> | null = null;
 
-function getClient(): Client {
+async function getClient(): Promise<Client> {
   if (!client) {
     const url = process.env.TURSO_DATABASE_URL;
     if (!url) throw new Error('TURSO_DATABASE_URL is not set. Add it to .env.local or your hosting environment.');
     // `file:` URLs are handy for local development and never used in production.
-    client = url.startsWith('file:')
-      ? createNodeClient({ url })
-      : createWebClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+    // The Node client is loaded lazily so the Proxy bundle only needs the web
+    // client, which also works on Vercel's Node.js runtime.
+    if (url.startsWith('file:')) {
+      const { createClient } = await import('@libsql/client');
+      client = createClient({ url });
+    } else {
+      client = createWebClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+    }
   }
   return client;
 }
@@ -29,7 +33,7 @@ export function ensureDb(): Promise<void> {
 }
 
 async function initDb() {
-  const db = getClient();
+  const db = await getClient();
 
   await db.executeMultiple(`
 CREATE TABLE IF NOT EXISTS users (
@@ -270,30 +274,30 @@ async function ensurePublicModes(db: Client) {
 
 export async function dbGet<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined> {
   await ensureDb();
-  const result = await getClient().execute({ sql, args });
+  const result = await (await getClient()).execute({ sql, args });
   return result.rows[0] as T | undefined;
 }
 
 export async function dbAll<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T[]> {
   await ensureDb();
-  const result = await getClient().execute({ sql, args });
+  const result = await (await getClient()).execute({ sql, args });
   return result.rows as unknown as T[];
 }
 
 export async function dbRun(sql: string, ...args: InValue[]): Promise<{ changes: number; lastInsertRowid: number }> {
   await ensureDb();
-  const result = await getClient().execute({ sql, args });
+  const result = await (await getClient()).execute({ sql, args });
   return { changes: result.rowsAffected, lastInsertRowid: Number(result.lastInsertRowid ?? 0) };
 }
 
 export async function dbBatch(statements: { sql: string; args?: InValue[] }[]): Promise<void> {
   await ensureDb();
-  await getClient().batch(statements.map((statement) => ({ sql: statement.sql, args: statement.args ?? [] })), 'write');
+  await (await getClient()).batch(statements.map((statement) => ({ sql: statement.sql, args: statement.args ?? [] })), 'write');
 }
 
 export async function withTransaction<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
   await ensureDb();
-  const tx = await getClient().transaction('write');
+  const tx = await (await getClient()).transaction('write');
   try {
     const result = await fn(tx);
     await tx.commit();
