@@ -232,6 +232,39 @@ CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_id,created_at);
   }
 
   await ensurePublicModes(db);
+  await pruneNonSiteModes(db);
+}
+
+// Only the modes declared in lib/data.ts are supported. When a mode is removed
+// from the site, drop its tier list, players, tests, queues and staff
+// assignments from the database as well. Statements are explicit so the cleanup
+// does not depend on SQLite foreign-key pragmas being enabled.
+async function pruneNonSiteModes(db: Client) {
+  const allowed = siteModes.map((mode) => mode.slug);
+  const placeholders = allowed.map(() => '?').join(',');
+  const rows = await db.execute({
+    sql: `SELECT id FROM modes WHERE slug NOT IN (${placeholders})`,
+    args: allowed,
+  });
+  const ids = rows.rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id) && id > 0);
+  if (!ids.length) return;
+
+  const idPlaceholders = ids.map(() => '?').join(',');
+  const statements = [
+    `UPDATE tournaments SET mode_id=NULL WHERE mode_id IN (${idPlaceholders})`,
+    `UPDATE tests SET result_tier_id=NULL WHERE result_tier_id IN (SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id IN (${idPlaceholders}))`,
+    `UPDATE queue_entries SET test_id=NULL WHERE test_id IN (SELECT id FROM tests WHERE mode_id IN (${idPlaceholders}))`,
+    `DELETE FROM queue_entries WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM tester_queues WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM staff_modes WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM test_queues WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM players_in_tiers WHERE tier_id IN (SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id IN (${idPlaceholders}))`,
+    `DELETE FROM tests WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM tiers WHERE tier_list_id IN (SELECT id FROM tier_lists WHERE mode_id IN (${idPlaceholders}))`,
+    `DELETE FROM tier_lists WHERE mode_id IN (${idPlaceholders})`,
+    `DELETE FROM modes WHERE id IN (${idPlaceholders})`,
+  ];
+  await db.batch(statements.map((sql) => ({ sql, args: ids })), 'write');
 }
 
 async function ensurePublicModes(db: Client) {

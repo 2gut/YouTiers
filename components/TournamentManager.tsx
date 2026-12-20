@@ -220,7 +220,7 @@ export function TournamentManager({ currentUser }: { currentUser: CurrentUser })
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               maxLength={80}
               required
-              placeholder="Например, YouTiers SUHC Cup"
+              placeholder="Например, YouTiers Vanilla Cup"
               className="mt-2 w-full rounded border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
             />
           </label>

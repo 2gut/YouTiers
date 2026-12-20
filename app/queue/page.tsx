@@ -4,7 +4,7 @@ import { QueuePage } from '@/components/QueuePage';
 
 export const metadata = {
   title: 'Очередь на тир-тест | YouTiers',
-  description: 'Запишись на тир-тест в любом режиме YouTiers: встань в очередь, дождись тиртестера и получи свой тир.',
+  description: 'Запишись на тир-тест в Vanilla YouTiers: встань в очередь, дождись тиртестера и получи свой тир.',
 };
 
 export default function Page() {

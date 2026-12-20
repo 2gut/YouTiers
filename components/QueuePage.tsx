@@ -73,13 +73,8 @@ const roleLabels: Record<string, string> = {
   Tiertester: 'Тиртестер',
 };
 
-// Slugs that exist in the DB but use another icon file on the site.
-const iconAliases: Record<string, string> = { crystal: 'sword', nethpot: 'npot' };
-const iconSlugs = new Set(['mace', 'spear-mace', 'sword', 'axe', 'uhc', 'smp', 'npot', 'op', 'suhc', 'vanilla', 'creeper', 'dsmp']);
-
 function modeIcon(slug: string) {
-  const key = iconAliases[slug] || slug;
-  return `/images/pvp-icons/${iconSlugs.has(key) ? key : 'trophy'}.png`;
+  return `/images/pvp-icons/${slug === 'vanilla' ? 'vanilla' : 'trophy'}.png`;
 }
 
 function avatar(name: string, url: string | null, size = 48) {

@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       modes: allowed,
       endpoints: [
         { method: 'GET', path: '/api/tagger', description: 'Проверка ключа и список доступных режимов.' },
-        { method: 'GET', path: '/api/tagger/tiers', description: 'Тир-листы всех режимов или одного (?mode=sword).' },
+        { method: 'GET', path: '/api/tagger/tiers', description: 'Тир-лист Vanilla (?mode=vanilla).' },
         { method: 'GET', path: '/api/tagger/profile?player=Nick', description: 'Тиры, очки и место игрока в общем топе.' },
         { method: 'POST', path: '/api/tagger/tests', description: 'Завершить тест и выдать тир. Только владелец сети или тех-админ, ключ с доступом write.' },
       ],

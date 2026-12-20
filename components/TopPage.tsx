@@ -61,12 +61,12 @@ export function TopPage() {
           <div className="top-hero-copy">
             <div className="eyebrow"><Trophy size={14} /> ОБЩИЙ РЕЙТИНГ YOUTIERS</div>
             <h1>ТОП-100 <span>ИГРОКОВ</span></h1>
-            <p>Сумма очков за лучший тир в каждом режиме. Чем выше тир и чем больше режимов — тем выше место в общем топе.</p>
+            <p>Очки за лучший подтверждённый тир игрока в рейтинге Vanilla.</p>
           </div>
           <div className="top-hero-stats">
             <article><Trophy size={18} /><strong>{leader?.points ?? 0}</strong><span>лучший результат</span></article>
             <article><Flame size={18} /><strong>{data?.totalPlayers ?? 0}</strong><span>игроков в рейтинге</span></article>
-            <article><Shield size={18} /><strong>{data?.totalModes ?? 0}</strong><span>режимов</span></article>
+            <article><Shield size={18} /><strong>{data?.totalModes ?? 0}</strong><span>{data?.totalModes === 1 ? 'режим' : 'режимов'}</span></article>
           </div>
         </section>
 
@@ -153,14 +153,14 @@ export function TopPage() {
           <div>
             <div className="eyebrow">СИСТЕМА ОЧКОВ</div>
             <h2>КАК СЧИТАЕТСЯ РЕЙТИНГ</h2>
-            <p>За каждый режим берётся лучший подтверждённый тир игрока. Очки суммируются по всем режимам, после чего игроки сортируются по общему количеству баллов.</p>
+            <p>За рейтинг берётся лучший подтверждённый тир игрока. Очки начисляются по таблице ниже, после чего игроки сортируются по количеству баллов.</p>
           </div>
           <div className="top-points-grid">
             {Object.entries(data?.points || { HT1: 60, LT1: 44, HT2: 28, LT2: 16, HT3: 10, LT3: 6, HT4: 4, LT4: 3, HT5: 2, LT5: 1 }).map(([tier, points]) => (
               <span key={tier}><b>{tier}</b>{points}</span>
             ))}
           </div>
-          <Link href="/tiers/mace" className="top-points-link">Смотреть тир-листы <ArrowRight size={15} /></Link>
+          <Link href="/tiers/vanilla" className="top-points-link">Смотреть тир-лист <ArrowRight size={15} /></Link>
         </section>
       </main>
       <Footer />

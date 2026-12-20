@@ -34,7 +34,7 @@ function normalizeRows(data: any[]): Row[] {
 }
 
 export function TierManager({ setNotice }: { setNotice: (message: string) => void }) {
-  const [mode, setMode] = useState('mace');
+  const [mode, setMode] = useState('vanilla');
   const [rows, setRows] = useState<Row[]>([]);
   const [drag, setDrag] = useState<{ name: string; from: number } | null>(null);
   const [playerName, setPlayerName] = useState('');

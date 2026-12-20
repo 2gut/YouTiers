@@ -36,13 +36,13 @@ const endpoints = [
     method: 'GET',
     path: '/api/tagger/tiers',
     title: 'Тир-листы',
-    description: 'Все режимы с тирами и игроками. Добавь ?mode=sword, чтобы получить только один режим.',
+    description: 'Тир-листы Vanilla. Параметр ?mode=vanilla оставлен для совместимости.',
   },
   {
     method: 'GET',
     path: '/api/tagger/profile?player=Nick',
     title: 'Профиль игрока',
-    description: 'Тиры по режимам, очки, место в общем топе и количество тестов.',
+    description: 'Тиры, очки, место в общем топе и количество тестов.',
   },
   {
     method: 'POST',
@@ -303,7 +303,7 @@ export function TaggerPage() {
                     onClick={() => copy(`curl -X POST ${origin}/api/tagger/tests \\
   -H "Authorization: Bearer ytt_ТВОЙ_КЛЮЧ" \\
   -H "Content-Type: application/json" \\
-  -d '{"player":"Nick","mode":"sword","tier":"LT3"}'`, 'post')}
+  -d '{"player":"Nick","mode":"vanilla","tier":"LT3"}'`, 'post')}
                     aria-label="Скопировать пример"
                   >
                     {copied === 'post' ? <Check size={14} /> : <Copy size={14} />}
@@ -312,7 +312,7 @@ export function TaggerPage() {
                 <pre>{`curl -X POST ${origin}/api/tagger/tests \\
   -H "Authorization: Bearer ytt_ТВОЙ_КЛЮЧ" \\
   -H "Content-Type: application/json" \\
-  -d '{"player":"Nick","mode":"sword","tier":"LT3"}'`}</pre>
+  -d '{"player":"Nick","mode":"vanilla","tier":"LT3"}'`}</pre>
               </div>
             </div>
 

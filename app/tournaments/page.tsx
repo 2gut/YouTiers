@@ -70,7 +70,7 @@ export default async function TournamentsPage() {
             <div className="eyebrow">СОРЕВНОВАНИЯ</div>
             <h1 className="display mt-2 text-4xl font-bold">Турниры <span className="text-amber-500">YouTiers</span></h1>
             <p className="mt-3 max-w-2xl text-sm text-zinc-400">
-              Календарь турниров по PvP-режимам: регистрация, сетки и итоги. Следите за новыми событиями.
+              Календарь турниров по PvP-режиму Vanilla: регистрация, сетки и итоги. Следите за новыми событиями.
             </p>
           </div>
           {canManage && (
