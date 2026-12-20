@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { requireApiKey } from '@/lib/server/apiKeys';
-import { testerModeIds } from '@/lib/server/queue';
+import { testerModeIds } from '@/lib/server/testPermissions';
 import { isOwnerOrTechAdmin } from '@/lib/server/staff';
 
 export const runtime = 'nodejs';
@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
         { method: 'GET', path: '/api/tagger/tiers', description: 'Тир-лист Vanilla (?mode=vanilla).' },
         { method: 'GET', path: '/api/tagger/profile?player=Nick', description: 'Тиры, очки и место игрока в общем топе.' },
         { method: 'POST', path: '/api/tagger/tests', description: 'Завершить тест и выдать тир. Только владелец сети или тех-админ, ключ с доступом write.' },
+        { method: 'POST', path: '/api/discord/tests', description: 'Выдать тир через Discord-бота. Только пользователь 2gut, ключ с доступом write.' },
       ],
     },
     { headers: { 'Cache-Control': 'no-store' } },

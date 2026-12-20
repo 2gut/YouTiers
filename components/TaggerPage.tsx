@@ -50,6 +50,12 @@ const endpoints = [
     title: 'Выдать тир',
     description: 'Завершает тест и переносит игрока в выбранный тир. Доступно только владельцу сети и тех-админу, нужен ключ с доступом «Запись».',
   },
+  {
+    method: 'POST',
+    path: '/api/discord/tests',
+    title: 'Discord-бот: выдать тир',
+    description: 'Тот же результат теста для Discord-бота. Доступен только пользователю 2gut с ключом «Запись»; режим можно не указывать — по умолчанию Vanilla.',
+  },
 ];
 
 export function TaggerPage() {
@@ -319,6 +325,7 @@ export function TaggerPage() {
             <div className="tagger-notes">
               <div><Lock size={15} /><span>Ключ хранится только в виде хеша. Если он попал в чужие руки — отзови его и создай новый.</span></div>
               <div><ShieldCheck size={15} /><span>Ключ с доступом «Запись» и выдачей тиров может создать только владелец сети или тех-админ.</span></div>
+              <div><Terminal size={15} /><span>Для Discord-бота используй <code>POST /api/discord/tests</code> с ключом «Запись» аккаунта 2gut: <code>{'{"player":"Nick","tier":"LT3"}'}</code>.</span></div>
             </div>
           </section>
     </main>

@@ -122,37 +122,10 @@ CREATE TABLE IF NOT EXISTS case_daily_claims (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  PRIMARY KEY(user_id, claim_date)
 );
-CREATE TABLE IF NOT EXISTS test_queues (
- mode_id INTEGER PRIMARY KEY REFERENCES modes(id) ON DELETE CASCADE,
- status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','paused','closed')),
- capacity INTEGER NOT NULL DEFAULT 50,
- opened_at TEXT,
- closed_at TEXT,
- updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS queue_entries (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- mode_id INTEGER NOT NULL REFERENCES modes(id) ON DELETE CASCADE,
- user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- player_name TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','in_progress','done','left')),
- test_id INTEGER REFERENCES tests(id) ON DELETE SET NULL,
- tester_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
- joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS queue_entries_mode_status ON queue_entries(mode_id,status,id);
-CREATE UNIQUE INDEX IF NOT EXISTS queue_entries_active_unique ON queue_entries(mode_id,user_id) WHERE status IN ('waiting','in_progress');
-CREATE TABLE IF NOT EXISTS tester_queues (
- user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- mode_id INTEGER NOT NULL REFERENCES modes(id) ON DELETE CASCADE,
- joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- PRIMARY KEY(user_id,mode_id)
-);
-CREATE INDEX IF NOT EXISTS tester_queues_mode ON tester_queues(mode_id);
--- Legacy from the first shift implementation (a single global online flag).
--- Tester presence is now per mode via tester_queues.
-DROP TABLE IF EXISTS tester_shifts;
+-- Queues were removed from the site; drop the old tables from existing databases.
+DROP TABLE IF EXISTS queue_entries;
+DROP TABLE IF EXISTS tester_queues;
+DROP TABLE IF EXISTS test_queues;
 CREATE TABLE IF NOT EXISTS api_keys (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -236,9 +209,9 @@ CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_id,created_at);
 }
 
 // Only the modes declared in lib/data.ts are supported. When a mode is removed
-// from the site, drop its tier list, players, tests, queues and staff
-// assignments from the database as well. Statements are explicit so the cleanup
-// does not depend on SQLite foreign-key pragmas being enabled.
+// from the site, drop its tier list, players, tests and staff assignments from
+// the database as well. Statements are explicit so the cleanup does not depend
+// on SQLite foreign-key pragmas being enabled.
 async function pruneNonSiteModes(db: Client) {
   const allowed = siteModes.map((mode) => mode.slug);
   const placeholders = allowed.map(() => '?').join(',');
@@ -253,11 +226,7 @@ async function pruneNonSiteModes(db: Client) {
   const statements = [
     `UPDATE tournaments SET mode_id=NULL WHERE mode_id IN (${idPlaceholders})`,
     `UPDATE tests SET result_tier_id=NULL WHERE result_tier_id IN (SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id IN (${idPlaceholders}))`,
-    `UPDATE queue_entries SET test_id=NULL WHERE test_id IN (SELECT id FROM tests WHERE mode_id IN (${idPlaceholders}))`,
-    `DELETE FROM queue_entries WHERE mode_id IN (${idPlaceholders})`,
-    `DELETE FROM tester_queues WHERE mode_id IN (${idPlaceholders})`,
     `DELETE FROM staff_modes WHERE mode_id IN (${idPlaceholders})`,
-    `DELETE FROM test_queues WHERE mode_id IN (${idPlaceholders})`,
     `DELETE FROM players_in_tiers WHERE tier_id IN (SELECT t.id FROM tiers t JOIN tier_lists l ON l.id=t.tier_list_id WHERE l.mode_id IN (${idPlaceholders}))`,
     `DELETE FROM tests WHERE mode_id IN (${idPlaceholders})`,
     `DELETE FROM tiers WHERE tier_list_id IN (SELECT id FROM tier_lists WHERE mode_id IN (${idPlaceholders}))`,
@@ -279,12 +248,6 @@ async function ensurePublicModes(db: Client) {
     const modeRow = await db.execute({ sql: 'SELECT id FROM modes WHERE slug=?', args: [mode.slug] });
     const modeId = Number(modeRow.rows[0]?.id ?? 0);
     if (!modeId) continue;
-
-    // Every mode gets a queue row so players can join a test right away.
-    await db.execute({
-      sql: 'INSERT OR IGNORE INTO test_queues(mode_id,status,opened_at) VALUES(?,?,CURRENT_TIMESTAMP)',
-      args: [modeId, 'open'],
-    });
 
     const listRow = await db.execute({ sql: 'SELECT id FROM tier_lists WHERE mode_id=?', args: [modeId] });
     if (listRow.rows[0]) continue;

@@ -41,11 +41,7 @@ export async function DELETE(request: NextRequest, context: Context) {
       await txRun(tx, `DELETE FROM players_in_tiers WHERE tier_id IN (${placeholders})`, ...ids);
       await txRun(tx, `UPDATE tests SET result_tier_id=NULL WHERE result_tier_id IN (${placeholders})`, ...ids);
     }
-    await txRun(tx, 'UPDATE queue_entries SET test_id=NULL WHERE test_id IN (SELECT id FROM tests WHERE mode_id=?)', modeId);
-    await txRun(tx, 'DELETE FROM queue_entries WHERE mode_id=?', modeId);
-    await txRun(tx, 'DELETE FROM tester_queues WHERE mode_id=?', modeId);
     await txRun(tx, 'DELETE FROM staff_modes WHERE mode_id=?', modeId);
-    await txRun(tx, 'DELETE FROM test_queues WHERE mode_id=?', modeId);
     await txRun(tx, 'DELETE FROM tests WHERE mode_id=?', modeId);
     await txRun(tx, 'DELETE FROM tiers WHERE tier_list_id IN (SELECT id FROM tier_lists WHERE mode_id=?)', modeId);
     await txRun(tx, 'DELETE FROM tier_lists WHERE mode_id=?', modeId);

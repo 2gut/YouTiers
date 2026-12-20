@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { requireApiKey } from '@/lib/server/apiKeys';
-import { canTakeQueueTest } from '@/lib/server/queue';
+import { canTakeTest } from '@/lib/server/testPermissions';
 import { isOwnerOrTechAdmin } from '@/lib/server/staff';
 import { assignTier } from '@/lib/server/tierAssignment';
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       .get(mode.id, Number(tierKey) || -1, tierKey) as TierRow | undefined;
     if (!tier) return NextResponse.json({ error: `В режиме ${mode.name} нет тира «${tierKey}».` }, { status: 404 });
 
-    if (!(await canTakeQueueTest(auth.user!, mode.id))) {
+    if (!(await canTakeTest(auth.user!, mode.id))) {
       return NextResponse.json({ error: 'Ты не назначен на этот режим.' }, { status: 403 });
     }
 

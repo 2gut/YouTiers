@@ -33,13 +33,13 @@ const tierGroups = [
 ]
 
 const steps = [
-  { num: '01', title: 'Встань в очередь', text: 'Открой очередь на сайте и запишись на тиртест в Vanilla.' },
+  { num: '01', title: 'Запишись на тест', text: 'Напиши тиртестеру в Discord-сервере YouTiers и договорись о матче в Vanilla.' },
   { num: '02', title: 'Сыграй тест', text: 'Тиртестер проведёт матч и оценит механику, решения и стабильность.' },
   { num: '03', title: 'Получи тир', text: 'Результат сразу появится в тир-листе и в общем топе игроков.' },
 ]
 
 const sections = [
-  { title: 'Очередь на тест', text: 'Запись к тиртестерам и активные тесты.', href: '/queue' },
+  { title: 'Тир-лист Vanilla', text: 'Рейтинг игроков в режиме Vanilla.', href: '/tiers/vanilla' },
   { title: 'Общий топ', text: 'Топ-100 игроков по очкам за тиры.', href: '/top' },
   { title: 'Как пройти тиртест', text: 'Короткий гайд по шагам.', href: '/how-to-test' },
   { title: 'Команда', text: 'Тиртестеры и стафф YouTiers.', href: '/staff' },
@@ -72,7 +72,7 @@ export default function Home() {
             </p>
             <div className="nx-hero-links">
               <Link href="/tiers/vanilla">Открыть тир-лист <span>→</span></Link>
-              <Link href="/queue">Встать в очередь <span>→</span></Link>
+              <Link href="/how-to-test">Как пройти тиртест <span>→</span></Link>
             </div>
             <dl className="nx-stats">
               <div><dt>Игроков в рейтинге</dt><dd>{settings.total_players}</dd></div>

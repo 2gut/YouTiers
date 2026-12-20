@@ -5,7 +5,6 @@ import { Menu, X } from 'lucide-react'
 
 const navItems = [
   { href: '/tiers/vanilla', label: 'Тир-лист' },
-  { href: '/queue', label: 'Очередь' },
   { href: '/top', label: 'Топ' },
   { href: '/staff', label: 'Команда' },
   { href: '/cases', label: 'Кейсы' },

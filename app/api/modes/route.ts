@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/server/db';
 import { requireRole, jsonError, getSession } from '@/lib/server/auth';
-import { testerModeIds } from '@/lib/server/queue';
+import { testerModeIds } from '@/lib/server/testPermissions';
 
 export async function GET(request: NextRequest) {
   const modes = await db.prepare(`SELECT m.*, COUNT(DISTINCT p.id) AS player_count,
